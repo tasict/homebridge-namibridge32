@@ -1,0 +1,66 @@
+{
+  "name": "homebridge-namibridge32",
+  "displayName": "NamiBridge32",
+  "version": "0.1.0",
+  "description": "Homebridge plugin for NamiBridge32, the Zigbee and Bluetooth bridge. Finds the bridges at home by itself and talks to them directly, without an MQTT server.",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "homebridge": "^1.8.0 || ^2.0.0",
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0"
+  },
+  "scripts": {
+    "build": "rimraf dist && tsc",
+    "build:ui": "tsc -p ui && vite build --config ui/vite.config.ts",
+    "dev:ui": "vite --config ui/vite.config.ts",
+    "lint": "eslint src test ui homebridge-ui/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run lint && npm run build && npm run build:ui && npm test"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "supports-hap",
+    "namibridge32",
+    "zigbee",
+    "bluetooth",
+    "tuya",
+    "homekit"
+  ],
+  "author": "tasict",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tasict/homebridge-namibridge32.git"
+  },
+  "homepage": "https://github.com/tasict/homebridge-namibridge32#readme",
+  "bugs": {
+    "url": "https://github.com/tasict/homebridge-namibridge32/issues"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "homebridge-ui",
+    "config.schema.json",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@homebridge/plugin-ui-utils": "^2.3.1",
+    "bonjour-service": "^1.4.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@homebridge/hap-nodejs": "^2.3.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "homebridge": "^2.6.0",
+    "preact": "^11.3.0",
+    "rimraf": "^6.1.5",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

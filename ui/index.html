@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NamiBridge32 settings page (development)</title>
+    <!-- For development only: something like the Homebridge UI's plugin
+         settings dialog around the page. The dialog scrolls, not the page, and
+         the frame is made as tall as what is in it, as the Homebridge UI does.
+         ?s=<scenario>&lang=zh-TW|en&theme=light|dark&bg=<hex>&fast=1&tall=1 -->
+    <style>
+      html, body { margin: 0; height: 100%; }
+      body { font: 16px/1.5 system-ui, sans-serif; background: #e9e9ec; color: #212529; display: flex; justify-content: center; align-items: flex-start; }
+      body.dark { background: #1a1a1a; color: #eee; }
+      .dialog { width: min(100%, 1140px); margin: 0 auto; max-height: 100vh; display: flex; flex-direction: column; background: #fff; }
+      @media (min-width: 600px) { .dialog { margin: 28px auto; max-height: calc(100vh - 56px); border-radius: 8px; width: min(100% - 32px, var(--w, 800px)); } }
+      body.tall .dialog { max-height: none; }
+      body.dark .dialog { background: #2b2b2b; }
+      .bar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(128, 128, 128, .25); font-weight: 500; font-size: 20px; }
+      .bar.foot { border-bottom: 0; border-top: 1px solid rgba(128, 128, 128, .25); justify-content: flex-end; gap: 8px; }
+      .bar button { font: inherit; font-size: 15px; padding: 6px 14px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, .5); background: none; color: inherit; }
+      .bar button.save { background: #6a2c91; border-color: #6a2c91; color: #fff; }
+      .bar button:disabled { opacity: .5; }
+      .content { flex: 1; overflow: auto; padding: 16px; }
+      iframe { display: block; width: 100%; border: 0; height: 120px; }
+    </style>
+  </head>
+  <body>
+    <div class="dialog">
+      <div class="bar">NamiBridge32 <span id="said" style="font-size: 13px; font-weight: 400; opacity: .7"></span></div>
+      <div class="content"><iframe id="frame" title="NamiBridge32"></iframe></div>
+      <div class="bar foot"><button>Cancel</button><button class="save" id="save" disabled>Save</button></div>
+    </div>
+    <script>
+      const p = new URLSearchParams(location.search);
+      const dark = p.get('theme') === 'dark';
+      document.body.classList.toggle('dark', dark);
+      document.body.classList.toggle('tall', p.get('tall') === '1');
+      if (p.get('w')) document.querySelector('.dialog').style.setProperty('--w', p.get('w') + 'px');
+      if (p.get('bg')) document.querySelector('.dialog').style.background = '#' + p.get('bg');
+      const frame = document.getElementById('frame');
+      frame.src = 'dev/frame.html' + location.search;
+      addEventListener('message', (event) => {
+        if (event.data?.nb32Height) frame.style.height = event.data.nb32Height + 'px';
+        if (event.data?.nb32Changed) document.getElementById('save').disabled = false;
+        if (event.data?.nb32Closed) document.getElementById('said').textContent = '(the page asked to be closed)';
+      });
+    </script>
+  </body>
+</html>
