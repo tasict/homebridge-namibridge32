@@ -1,8 +1,9 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BridgeClient } from '../src/bridge/client.js';
 import { CommandLine } from '../src/bridge/commands.js';
@@ -64,6 +65,17 @@ describe('BridgeClient', () => {
     await waiting;
     expect(b.connections.size).toBe(2);
     await client.close();
+  });
+
+  it('looks a name up for IPv4 only', async () => {
+    const lookup = vi.spyOn(dns, 'lookup');
+    ending.push(() => lookup.mockRestore());
+    const { host } = await bridge();
+    const client = new BridgeClient(host.replace('127.0.0.1', 'localhost'));
+    ending.push(() => client.close());
+    expect((await client.info()).bridge_id).toBe('A1B2');
+    const asked = lookup.mock.calls.filter(([name]) => name === 'localhost').map(([, options]) => options);
+    expect(asked).toEqual([expect.objectContaining({ family: 4 })]);
   });
 
   it('gives up after the time it was given', async () => {

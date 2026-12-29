@@ -182,6 +182,9 @@ export class BridgeClient {
           agent,
           host: this.hostname,
           port: this.port,
+          // The bridges have IPv4 only. Asked for both, a Mac waits 5 seconds
+          // for the other address of a `.local` name, at every new connection.
+          family: 4,
           method,
           path,
           headers: {
