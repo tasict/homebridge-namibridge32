@@ -1,4 +1,5 @@
 // A small made-up home for the tests.
+import { BridgeHome } from '../../src/bridge/home';
 import type { WireDevice } from '../../src/model/wire';
 
 export const WALL = 'FADEC0DE00000001';
@@ -43,3 +44,11 @@ export const lux: WireDevice = { ieee: LUX, name: 'Stairs motion', sleepy: true,
 export const devices: WireDevice[] = [wall, lamp, climate, colour, motion, plug];
 /** The same without the lamp behind the switch, where both keys are plain keys. */
 export const plain: WireDevice[] = [wall, climate, colour, motion, plug];
+
+/** A bridge that has just told these devices, and what was remembered of them before. */
+export function homeWith(devices: WireDevice[], before: WireDevice[] = []): BridgeHome {
+  const home = new BridgeHome('A1B2', { id: 'A1B2', at: 0, devices: before, gone: {} });
+  home.online = true;
+  home.take(devices, true, 'online');
+  return home;
+}

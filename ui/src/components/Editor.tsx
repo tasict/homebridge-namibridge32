@@ -3,6 +3,7 @@
 // Every change counts at once and is saved with the page.
 import { useState } from 'preact/hooks';
 
+import type { BridgeHome } from '../../../src/bridge/home.js';
 import type { Settings, Show } from '../../../src/model/settings.js';
 import { DARK_LUX, deviceName, type Thing } from '../../../src/model/things.js';
 import type { WireDevice } from '../../../src/model/wire.js';
@@ -22,10 +23,8 @@ interface Props {
   /** Everything on the same bridge. */
   things: Thing[];
   devices: WireDevice[];
-  /** The bridge told its devices just now: what they say is how things are, */
-  live: boolean;
-  /** but for these readings, which are only remembered. */
-  old: string[] | undefined;
+  /** How everything is now, if the bridge tells. */
+  home: BridgeHome | undefined;
   settings: Settings;
   /** The thing as HomeKit has it by now, if it has it. */
   was: Thing | undefined;
@@ -39,7 +38,7 @@ interface Props {
 const refId = (ref: { dev: string; ep: number } | undefined) => (ref ? `${ref.dev}/${ref.ep}` : '');
 const kelvin = (mired: number) => Math.round(1e6 / mired / 100) * 100;
 
-export function Editor({ t, id, thing, block, things, devices, live, old, settings, was, broken, more, onMore, onEdit, onSplit }: Props) {
+export function Editor({ t, id, thing, block, things, devices, home, settings, was, broken, more, onMore, onEdit, onSplit }: Props) {
   const plain = plainOf(settings, devices, thing.id) ?? thing;
   const [draft, setDraft] = useState<string>();
   const [warm, setWarm] = useState<string>();
@@ -89,7 +88,7 @@ export function Editor({ t, id, thing, block, things, devices, live, old, settin
 
   // Only in the dark. An empty field is the usual limit, which it then shows.
   const dark = countsInDark(thing);
-  const light = live ? lightNow(devices, thing, old) : undefined;
+  const light = lightNow(thing, home);
   const luxBad = lux !== undefined && luxOf(lux) === undefined;
   const shownLux = (value: number) => value.toLocaleString(t.lang, { maximumFractionDigits: value < 10 ? 1 : 0 });
 

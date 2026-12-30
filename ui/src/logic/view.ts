@@ -1,6 +1,6 @@
 // The accessories as the page lays them out: one block per device, the keys
 // of a wall switch side by side as on the wall, everything else a row each.
-import { deviceName, type Thing, type ThingType } from '../../../src/model/things.js';
+import { deviceName, isKnown, type Thing, type ThingType } from '../../../src/model/things.js';
 import type { WireDevice } from '../../../src/model/wire.js';
 
 /** What the list can be narrowed to. `out`: what isn't in HomeKit. */
@@ -15,6 +15,11 @@ export interface Block {
   /** Keys or sockets that sit side by side on the device; two or more, or none. */
   keys: Thing[];
   rows: Thing[];
+  /**
+   * Why there are neither keys nor rows: the bridge is still finding out what
+   * the device is, or there is nothing about it that HomeKit could show.
+   */
+  none?: 'learning' | 'nothing';
 }
 
 /** A plain key or socket: something HomeKit can show in several ways. */
@@ -31,6 +36,7 @@ export function blocksOf(devices: WireDevice[], things: Thing[], language?: stri
   for (const device of devices) {
     const own = byDevice.get(device.ieee);
     if (!own) {
+      blocks.push({ device, name: deviceName(device), keys: [], rows: [], none: isKnown(device) ? 'nothing' : 'learning' });
       continue;
     }
     const keys = own.filter(isKey);
@@ -83,7 +89,7 @@ export function found(thing: Thing, block: Block, query: string, more: string[] 
 }
 
 /** Roughly how tall a block is, in rows, to share blocks out evenly. */
-const weight = (block: Block) => (block.keys.length > 0 ? 2 : 0) + block.rows.length;
+const weight = (block: Block) => (block.keys.length > 0 ? 2 : 0) + block.rows.length || 1;
 
 /**
  * Blocks in `count` columns of about the same height, read down the first

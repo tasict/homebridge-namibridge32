@@ -5,17 +5,21 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { PLATFORM_NAME, type BridgeSetting, type Settings } from '../../src/model/settings.js';
 import { thingsOf, type Thing } from '../../src/model/things.js';
-import type { Api, FoundBridge, ReadResult, StoredThing } from './api.js';
+import type { Api, FoundBridge, NewsResult, ReadResult, StoredThing } from './api.js';
 import { Bridges, type BridgeActions } from './components/Bridges.js';
 import { Alert, Skeleton } from './components/bits.js';
 import { Save, type SaveState } from './components/Save.js';
 import { Things, type HomeView } from './components/Things.js';
 import { changesOf, countsByBridge, existing, type Home } from './logic/changes.js';
 import { addBridge, editAccessory, editMany, removeBridge, setAddNew, setHistory, setSplit, updateBridge } from './logic/edit.js';
-import { messageOf, type Known, type Note } from './state.js';
+import { homeOf, messageOf, withNews, type Known, type Note } from './state.js';
 import { stringsFor } from './strings.js';
 
 const PUSH_MS = 250;
+/** How often a bridge is asked what is new, while somebody looks at the page. */
+const NEWS_MS = 2000;
+/** It is silent for a while when it looks for updates, so once isn't gone. */
+const MISSES = 4;
 
 export function App({ api }: { api: Api }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -87,7 +91,7 @@ export function App({ api }: { api: Api }) {
       const old = all[id];
       const next: Known = { reading: false, result, password };
       if (result.ok) {
-        next.devices = result.devices;
+        Object.assign(next, homeOf(result));
       } else if (result.known) {
         next.devices = result.known.devices;
         next.at = result.known.at;
@@ -156,7 +160,7 @@ export function App({ api }: { api: Api }) {
     current.current = start;
     setSettings(start);
     setPhase('ready');
-    // each bridge is asked once; nothing here asks again by itself
+    // each bridge is asked once; one that doesn't answer isn't asked again by itself
     for (const bridge of start.bridges ?? []) {
       void ask(bridge.id, bridge);
     }
@@ -166,6 +170,43 @@ export function App({ api }: { api: Api }) {
     void load();
     return () => clearTimeout(pushing.current.timer);
   }, []);
+
+  // The bridges of the settings that answer go on telling what changes.
+  const telling = (settings.bridges ?? []).filter((b) => data[b.id]?.result?.ok).map((b) => b.id).join();
+  useEffect(() => {
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    let over = false;
+    const follow = async (id: string, misses: number) => {
+      const each = known.current[id];
+      const bridge = bridgeOf(id);
+      if (!document.hidden && bridge && each?.rev !== undefined && !each.reading) {
+        const news = await api
+          .news({ host: bridge.host, password: bridge.password, since: each.rev })
+          .catch((): NewsResult => ({ ok: false, error: 'no_answer' }));
+        if (over) {
+          return;
+        }
+        if (news.ok) {
+          misses = 0;
+          setData((all) => {
+            const next = all[id] === undefined ? undefined : withNews(all[id], news);
+            return next === undefined || next === all[id] ? all : { ...all, [id]: next };
+          });
+        } else if (news.error !== 'no_answer' || ++misses >= MISSES) {
+          take(id, news, bridge.password); // and this ends here
+          return;
+        }
+      }
+      timers.set(id, setTimeout(() => void follow(id, misses), NEWS_MS));
+    };
+    for (const id of telling.split(',').filter(Boolean)) {
+      timers.set(id, setTimeout(() => void follow(id, 0), NEWS_MS));
+    }
+    return () => {
+      over = true;
+      timers.forEach((timer) => clearTimeout(timer));
+    };
+  }, [telling]);
 
   // While a bridge takes no passwords, the time left is counted down.
   const waiting = Object.values(data).some((each) => (each.lockedUntil ?? 0) > now);

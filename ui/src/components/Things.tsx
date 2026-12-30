@@ -190,8 +190,7 @@ export function Things({ t, homes, settings, exists, broken, now, note, onEdit, 
           block={block}
           things={home.things}
           devices={home.devices}
-          live={home.known?.result?.ok === true}
-          old={home.known?.result?.ok ? home.known.result.old : undefined}
+          home={home.known?.result?.ok ? home.known.home : undefined}
           settings={settings}
           was={exists.get(thing.id)}
           broken={broken}

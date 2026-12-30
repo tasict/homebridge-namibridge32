@@ -5,10 +5,13 @@
 import type { Settings } from '../../src/model/settings.js';
 import { thingsOf } from '../../src/model/things.js';
 import type { WireDevice, WireEndpoint, WireInfo } from '../../src/model/wire.js';
-import type { Api, FoundBridge, ReadResult, StoredThing } from '../src/api.js';
+import type { Api, FoundBridge, NewsResult, ReadResult, StoredThing } from '../src/api.js';
 
 export const SCENARIOS = ['first', 'none', 'one', 'three', 'large', 'offline', 'moved', 'wrongpw', 'locked', 'savefail', 'manual', 'pending'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
+
+const REV = 1000;
+const LIFE_MS = 5000;
 
 export interface FakeOptions {
   scenario: Scenario;
@@ -31,7 +34,7 @@ const base = (name: string, model: string, eps: WireEndpoint[], more: Partial<Wi
   manuf: 'Made up',
   ready: true,
   sleepy: false,
-  seen: 1798534737,
+  seen: Math.floor(Date.now() / 1000) - 60 * ((serial * 7) % 50),
   eps,
   ...more,
 });
@@ -383,7 +386,30 @@ export function fakeApi(options: FakeOptions): FakeApi {
       admin: there.password ? 'set' : 'declined',
       session: !!there.password,
     };
-    return { ok: true, bridge: there.found, info, state: there.state ?? 'online', devices: there.devices };
+    return { ok: true, bridge: there.found, info, rev: REV, all: true, state: there.state ?? 'online', devices: there.devices, before: there.known?.devices ?? [] };
+  };
+
+  // Somebody is at home: every few seconds another key or lamp is switched
+  let turn = 0;
+  let switched = Date.now();
+  const news = async (at: { host: string; since: number }): Promise<NewsResult> => {
+    await wait(60);
+    const there = bridges.map((b) => b.bridge).find((b) => b.found.host === at.host);
+    if (!there || there.away) {
+      return { ok: false, error: 'no_answer' };
+    }
+    const devices: WireDevice[] = [];
+    if (Date.now() - switched > LIFE_MS) {
+      switched = Date.now();
+      const able = there.devices.flatMap((device) => device.eps.filter((ep) => typeof ep.values?.Power === 'number').map((ep) => ({ device, ep })));
+      const one = able[(turn += 5) % Math.max(1, able.length)];
+      if (one) {
+        one.ep.values = { ...one.ep.values, Power: one.ep.values!.Power ? 0 : 1 };
+        one.device.seen = Math.floor(Date.now() / 1000);
+        devices.push(JSON.parse(JSON.stringify(one.device)) as WireDevice);
+      }
+    }
+    return { ok: true, rev: at.since + devices.length, all: false, state: there.state ?? 'online', devices };
   };
 
   return {
@@ -403,6 +429,7 @@ export function fakeApi(options: FakeOptions): FakeApi {
       return heard;
     },
     read,
+    news,
     async settings() {
       await wait(250);
       return settings ? (JSON.parse(JSON.stringify(settings)) as Settings) : undefined;

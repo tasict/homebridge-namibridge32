@@ -1,9 +1,9 @@
 // A motion or presence sensor that tells of somebody only while it is dark:
 // what the settings say of it, what somebody types as its limit, and how
 // light it is at the sensor now.
+import type { BridgeHome } from '../../../src/bridge/home.js';
 import type { Settings } from '../../../src/model/settings.js';
 import { DARK_LUX, type Thing } from '../../../src/model/things.js';
-import type { WireDevice } from '../../../src/model/wire.js';
 
 /** A limit below what sensors can tell apart, or above full sunlight, is a slip of the finger. */
 export const LUX_MIN = 1;
@@ -55,18 +55,17 @@ export interface LightNow {
 
 /**
  * How light it is where a thing that counts only in the dark is, by what its
- * device said last. Undefined while the device hasn't said, and for a thing
- * that counts at any light. `old` has the readings that aren't of now.
+ * device said last. Undefined while nobody knows, and for a thing that counts
+ * at any light.
  */
-export function lightNow(devices: WireDevice[], thing: Thing, old: readonly string[] = []): LightNow | undefined {
+export function lightNow(thing: Thing, home: BridgeHome | undefined): LightNow | undefined {
   const reading = thing.readings?.find((r) => r.dark);
   const where = reading?.dark;
-  if (!reading || !where || old.includes(`${reading.dev}/${where.ep}/${where.attr}`)) {
+  if (!reading || !where || !home?.reachable(reading.dev)) {
     return undefined;
   }
-  const device = devices.find((d) => d.ieee === reading.dev);
-  const value = device?.eps.find((ep) => ep.id === where.ep)?.values?.[where.attr];
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
+  const value = home.value({ dev: reading.dev, ep: where.ep }, where.attr);
+  if (value === undefined || !Number.isFinite(value)) {
     return undefined;
   }
   // Zigbee's own measure is 10000 · log10(lux) + 1, and 0 says: too dark to tell

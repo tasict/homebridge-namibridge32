@@ -4,7 +4,7 @@ import type { Settings } from '../../src/model/settings';
 import { DARK_LUX, thingsOf } from '../../src/model/things';
 import type { WireDevice } from '../../src/model/wire';
 import { countsInDark, lightNow, limitOf, luxOf, luxText } from '../src/logic/dark';
-import { LUX, MOTION, RADAR, TOLD, lux, motion, radar, told } from './home';
+import { LUX, MOTION, RADAR, TOLD, homeWith, lux, motion, radar, told } from './home';
 
 const sensors = [radar, told, lux, motion];
 const thing = (settings: Pick<Settings, 'accessories'>, id: string, of: WireDevice[] = sensors) => thingsOf(of, settings).find((t) => t.id === id)!;
@@ -58,50 +58,50 @@ describe('the limit in the settings', () => {
 });
 
 describe('how light it is now', () => {
+  /** What the bridge that told these devices says of a thing that counts only in the dark. */
+  const now = (devices: WireDevice[], id: string, settings: Partial<Settings>) => lightNow(thing(settings, id, devices), homeWith(devices));
+
   it('is nothing to tell of a thing that counts at any light', () => {
     expect(countsInDark(thing({}, RADAR))).toBe(false);
-    expect(lightNow(sensors, thing({}, RADAR))).toBeUndefined();
+    expect(now(sensors, RADAR, {})).toBeUndefined();
     // a sensor that doesn't know the light can't be told to
     expect(countsInDark(thing(dark(MOTION), MOTION))).toBe(true);
-    expect(lightNow(sensors, thing(dark(MOTION), MOTION))).toBeUndefined();
+    expect(now(sensors, MOTION, dark(MOTION))).toBeUndefined();
   });
 
   it('turns Zigbee’s measure into lux', () => {
-    const now = lightNow(sensors, thing(dark(RADAR), RADAR))!;
-    // what is only remembered isn't how light it is now
-    expect(lightNow(sensors, thing(dark(RADAR), RADAR), [`${RADAR}/1/Illuminance`])).toBeUndefined();
-    expect(lightNow(sensors, thing(dark(RADAR), RADAR), [`${RADAR}/1/Occupancy`])).toEqual(now);
-    expect(now.lux).toBeCloseTo(34, 0);
-    expect(now.dark).toBe(false);
-    expect(lightNow(sensors, thing(dark(RADAR, 50), RADAR))!.dark).toBe(true);
-    const one = [saying(radar, { Illuminance: 1 })];
-    expect(lightNow(one, thing(dark(RADAR), RADAR, one))).toEqual({ lux: 1, dark: true });
+    const bright = now(sensors, RADAR, dark(RADAR))!;
+    expect(bright.lux).toBeCloseTo(34, 0);
+    expect(bright.dark).toBe(false);
+    expect(now(sensors, RADAR, dark(RADAR, 50))!.dark).toBe(true);
+    expect(now([saying(radar, { Illuminance: 1 })], RADAR, dark(RADAR))).toEqual({ lux: 1, dark: true });
   });
 
   it('takes 0 for too dark to measure, not for 1 lux', () => {
-    const night = [saying(radar, { Occupancy: 1, Illuminance: 0 })];
-    expect(lightNow(night, thing(dark(RADAR), RADAR, night))).toEqual({ lux: 0, dark: true });
+    expect(now([saying(radar, { Occupancy: 1, Illuminance: 0 })], RADAR, dark(RADAR))).toEqual({ lux: 0, dark: true });
   });
 
   it('takes lux as it is', () => {
-    expect(lightNow(sensors, thing(dark(LUX, 25), LUX))).toEqual({ lux: 42, dark: false });
-    expect(lightNow(sensors, thing(dark(LUX, 42), LUX))).toEqual({ lux: 42, dark: true });
-    const decimal = [saying(lux, { Occupancy: 0, Lux: 3.25 })];
-    expect(lightNow(decimal, thing(dark(LUX), LUX, decimal))).toEqual({ lux: 3.25, dark: true });
+    expect(now(sensors, LUX, dark(LUX, 25))).toEqual({ lux: 42, dark: false });
+    expect(now(sensors, LUX, dark(LUX, 42))).toEqual({ lux: 42, dark: true });
+    expect(now([saying(lux, { Occupancy: 0, Lux: 3.25 })], LUX, dark(LUX))).toEqual({ lux: 3.25, dark: true });
   });
 
   it('knows only dark or bright of a sensor that says no more', () => {
-    expect(lightNow(sensors, thing(dark(TOLD), TOLD))).toEqual({ lux: 255, dark: false });
-    const night = [saying(told, { Occupancy: 1, Illuminance: 0 })];
-    expect(lightNow(night, thing(dark(TOLD), TOLD, night))).toEqual({ lux: 0, dark: true });
+    expect(now(sensors, TOLD, dark(TOLD))).toEqual({ lux: 255, dark: false });
+    expect(now([saying(told, { Occupancy: 1, Illuminance: 0 })], TOLD, dark(TOLD))).toEqual({ lux: 0, dark: true });
   });
 
-  it('says nothing while the sensor hasn’t said', () => {
+  it('says nothing while the sensor hasn’t said, or while the bridge is away', () => {
     const silent = [saying(radar, { Occupancy: 0 })];
     expect(thing(dark(RADAR), RADAR, silent).light).toBe('measured');
-    expect(lightNow(silent, thing(dark(RADAR), RADAR, silent))).toBeUndefined();
-    const odd = [saying(radar, { Occupancy: 0, Illuminance: 'bright' })];
-    expect(lightNow(odd, thing(dark(RADAR), RADAR, odd))).toBeUndefined();
-    expect(lightNow([], thing(dark(RADAR), RADAR))).toBeUndefined();
+    expect(now(silent, RADAR, dark(RADAR))).toBeUndefined();
+    expect(now([saying(radar, { Occupancy: 0, Illuminance: 'bright' })], RADAR, dark(RADAR))).toBeUndefined();
+    expect(lightNow(thing(dark(RADAR), RADAR), undefined)).toBeUndefined();
+    const away = homeWith(sensors);
+    away.online = false;
+    expect(lightNow(thing(dark(RADAR), RADAR), away)).toBeUndefined();
+    // what is only remembered isn't how light it is now
+    expect(lightNow(thing(dark(RADAR), RADAR), homeWith(silent, sensors))).toBeUndefined();
   });
 });

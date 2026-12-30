@@ -4,6 +4,7 @@ import { deviceName, thingsOf } from '../../src/model/things';
 import { hostOf } from '../src/logic/host';
 import { agoOf, blocksOf, columnsOf, countsOf, found, isClimate, keyNumber, passes, thingsIn } from '../src/logic/view';
 import { stringsFor } from '../src/strings';
+import type { WireDevice } from '../../src/model/wire';
 import { CLIMATE, WALL, devices, plain } from './home';
 
 const settings = { accessories: [{ id: `${WALL}/2`, show: 'light' as const }, { id: CLIMATE, hide: true }] };
@@ -13,6 +14,17 @@ const blocks = blocksOf(devices, things, 'en');
 describe('blocksOf', () => {
   it('has a block per device, by name', () => {
     expect(blocks.map((b) => b.name)).toEqual(['Ceiling lamp', 'Climate', 'Desk lamp', 'Hall motion', 'Hall switch', 'Plug']);
+  });
+
+  it('has those that can’t be accessories as well, and says why', () => {
+    const repeater: WireDevice = { ieee: 'FADEC0DE000000F1', name: 'Repeater', eps: [{ id: 1, in: [0, 3], out: [25] }] };
+    const fresh: WireDevice = { ieee: 'FADEC0DE000000F2', name: 'Remote', ready: false, eps: [{ id: 1 }] };
+    const all = [...devices, repeater, fresh];
+    const none = blocksOf(all, thingsOf(all, settings), 'en').filter((b) => b.none);
+    expect(none.map((b) => [b.name, b.none, thingsIn(b)])).toEqual([
+      ['Remote', 'learning', []],
+      ['Repeater', 'nothing', []],
+    ]);
   });
 
   it('puts the keys of a wall switch side by side and everything else in rows', () => {

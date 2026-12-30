@@ -9,10 +9,10 @@ import { BridgeClient } from '../src/bridge/client.js';
 import { CommandLine } from '../src/bridge/commands.js';
 import { findBridges } from '../src/bridge/discovery.js';
 import { BridgeHome, GONE_MS } from '../src/bridge/home.js';
-import { read } from '../src/settings-server.js';
+import { closeAll, news, read, type News } from '../src/settings-server.js';
 import { writeSnapshot } from '../src/store.js';
 import type { WireDevice } from '../src/model/wire.js';
-import { climate, everything, FakeBridge, lamp, LAMP, REMOTE, remote, SWITCH, wallSwitch, type FakeOptions } from './fake-bridge.js';
+import { climate, CLIMATE, everything, FakeBridge, lamp, LAMP, REMOTE, remote, SWITCH, wallSwitch, type FakeOptions } from './fake-bridge.js';
 
 const ending: Array<() => unknown> = [];
 afterEach(async () => {
@@ -196,11 +196,32 @@ describe('finding', () => {
     const silent: WireDevice = { ...climate(), name: 'Bath', eps: [], ready: false };
     const { host } = await bridge({}, [silent, remote()]);
 
+    // The lamp isn't on the bridge any more
     const known = await read(storage, { host, id: 'A1B2' });
-    expect(known).toMatchObject({ ok: true, devices: [{ name: 'Bath', eps: climate().eps }, { name: remote().name }] });
-    const [ep] = climate().eps;
-    expect(known).toMatchObject({ old: Object.keys(ep.values ?? {}).map((attr) => `${climate().ieee}/${ep.id}/${attr}`) });
-    expect(await read(undefined, { host })).toMatchObject({ ok: true, devices: [{ name: 'Bath', eps: [] }, {}] });
+    expect(known).toMatchObject({ ok: true, all: true, devices: [{ name: 'Bath', eps: [] }, { name: remote().name }] });
+    expect(known).toMatchObject({ before: [{ name: climate().name, eps: climate().eps }] });
+    expect((known as { before: unknown[] }).before).toHaveLength(1);
+    expect(await read(undefined, { host })).toMatchObject({ ok: true, devices: [{ name: 'Bath' }, {}], before: [] });
+  });
+
+  it('tells the settings page what changes, with one login', async () => {
+    const one = await bridge({ password: 'x' }, [wallSwitch(), climate()]);
+    const at = { host: one.host, password: 'x' };
+    const all = (await read(undefined, at)) as News;
+    expect(await news({ ...at, since: all.rev })).toEqual({ ok: true, rev: all.rev, all: false, state: 'online', devices: [] });
+    one.set(SWITCH, 2, { Power: 1 });
+    const next = (await news({ ...at, since: all.rev })) as News;
+    expect(next).toMatchObject({ all: false, devices: [{ ieee: SWITCH, eps: [{}, { values: { Power: 1 } }, {}] }] });
+    one.remove(CLIMATE);
+    expect(await news({ ...at, since: next.rev })).toMatchObject({ all: true, devices: [{ ieee: SWITCH }] });
+    expect(one.logins).toBe(1);
+    expect(one.logouts).toBe(0);
+    await closeAll();
+    expect(one.logouts).toBe(1);
+
+    expect(await news({ host: one.host, since: 1 })).toEqual({ ok: false, error: 'password_needed' });
+    expect(await news({ host: '127.0.0.1:1', since: 1 })).toEqual({ ok: false, error: 'no_answer' });
+    expect(await news(undefined)).toEqual({ ok: false, error: 'no_answer' });
   });
 
   it('tells the settings page what is wrong', async () => {
@@ -210,6 +231,7 @@ describe('finding', () => {
     expect(await read(undefined, { host: locked.host })).toMatchObject({ ok: false, error: 'password_needed', bridge: { name: 'nami-a1b2' } });
     expect(await read(undefined, { host: locked.host, password: 'y' })).toMatchObject({ ok: false, error: 'password_wrong' });
     expect(await read(undefined, { host: locked.host, password: 'x' })).toMatchObject({ ok: true });
+    await closeAll();
     expect(locked.logouts).toBe(1);
     expect(await read(undefined, { host: fresh.host })).toMatchObject({ ok: false, error: 'setup' });
     expect(await read(undefined, { host: '127.0.0.1:1' })).toEqual({ ok: false, error: 'no_answer' });

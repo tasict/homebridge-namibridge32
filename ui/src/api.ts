@@ -34,18 +34,28 @@ export type BridgeError =
   /** too many wrong passwords; `retry_s` says how long it takes none */
   | 'too_many_attempts';
 
-export interface BridgeContents {
-  bridge: FoundBridge;
-  info: WireInfo;
+/** What a bridge says of its devices, now. */
+export interface BridgeNews {
+  /** Hand this back to hear what is new after it. */
+  rev: number;
+  /** `devices` are all there are; else only those that are new or changed. */
+  all: boolean;
   /** `online`, or why its devices can't be reached (WireList.state). */
   state: string;
   devices: WireDevice[];
-  /**
-   * Readings the bridge doesn't know at the moment, `<device>/<endpoint>/<attribute>`:
-   * the devices have them as the plugin heard them last, which may be long ago.
-   */
-  old?: string[];
 }
+
+export interface BridgeContents extends BridgeNews {
+  bridge: FoundBridge;
+  info: WireInfo;
+  /**
+   * The same devices as the plugin remembers them. A bridge that just started
+   * doesn't know yet what some of them can say. Their values may be old.
+   */
+  before: WireDevice[];
+}
+
+export type NewsResult = ({ ok: true } & BridgeNews) | { ok: false; error: BridgeError; retry_s?: number };
 
 export type ReadResult =
   | ({ ok: true } & BridgeContents)
@@ -75,6 +85,8 @@ export interface Api {
   find(onFound: (bridge: FoundBridge) => void): Promise<FoundBridge[]>;
   /** Asks one bridge who it is and what is on it. `id`: it has to be this one. */
   read(at: { host: string; id?: string; password?: string }): Promise<ReadResult>;
+  /** What changed on a bridge since the `rev` of its last answer. One question at a time for each bridge. */
+  news(at: { host: string; password?: string; since: number }): Promise<NewsResult>;
 
   /** The plugin's block, or undefined as long as there is none. */
   settings(): Promise<Settings | undefined>;

@@ -2,7 +2,7 @@
 import '@homebridge/plugin-ui-utils/ui.interface';
 
 import { PLATFORM_NAME, type Settings } from '../../src/model/settings.js';
-import type { Api, FoundBridge, ReadResult } from './api.js';
+import type { Api, FoundBridge, NewsResult, ReadResult } from './api.js';
 import { storedOf } from './logic/changes.js';
 
 export function realApi(): Api {
@@ -27,6 +27,14 @@ export function realApi(): Api {
         return (await hb.request('/bridges/read', at)) as ReadResult;
       } catch {
         // the plugin's own server didn't answer; to the page that is the same
+        return { ok: false, error: 'no_answer' };
+      }
+    },
+
+    async news(at) {
+      try {
+        return (await hb.request('/bridges/news', at)) as NewsResult;
+      } catch {
         return { ok: false, error: 'no_answer' };
       }
     },
