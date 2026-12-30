@@ -43,11 +43,13 @@ export function Save({ t, changes, state, onSave, onClose }: { t: Strings; chang
     <section class="n-save" aria-labelledby="nb-h-save">
       <div class="n-card">
         <h2 id="nb-h-save">{t.unsaved}</h2>
-        <ul class="n-did">
+        <div class="n-did" role="list">
           {(did.length > 0 ? did : [t.did.other]).map((line) => (
-            <li key={line}>{line}</li>
+            <div key={line} role="listitem">
+              {line}
+            </div>
           ))}
-        </ul>
+        </div>
         {changes.broken.length > 0 && (
           <Alert kind="warn">
             {t.breaks(changes.broken.length)}

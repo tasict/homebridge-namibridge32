@@ -45,7 +45,8 @@
 }
 
 .nb *, .nb *::before, .nb *::after { box-sizing: border-box; }
-.nb :where(h2, h3, p, ul, li) { margin: 0; padding: 0; font: inherit; color: inherit; list-style: none; }
+/* No ul or li anywhere: the Homebridge UI's own rules for those in its dialogs win over these */
+.nb :where(h2, h3, p) { margin: 0; padding: 0; font: inherit; color: inherit; }
 .nb :where(button, input, select) { font: inherit; color: inherit; letter-spacing: inherit; margin: 0; }
 .nb button { cursor: pointer; -webkit-appearance: none; appearance: none; border: 0; border-radius: 0; background: none; padding: 0; text-align: inherit; }
 .nb button:disabled, .nb [aria-disabled=true] { cursor: default; opacity: .38; }
@@ -172,7 +173,7 @@
 .nb .n-slot i { position: absolute; inset: 5px; border-radius: 50%; border: 2px solid var(--sea); opacity: 0; animation: n-rip 1.5s ease-out infinite; }
 .nb .n-slot i + i { animation-delay: .75s; }
 .nb .n-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.nb .n-tags > li { padding: 3px 9px; border-radius: 6px; background: var(--fill); font-size: 12px; line-height: 16px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb .n-tags > span { padding: 3px 9px; border-radius: 6px; background: var(--fill); font-size: 12px; line-height: 16px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb .n-tags > .n-rest { background: none; color: var(--sub); padding-left: 2px; }
 .nb .n-manage { animation: n-fade .2s ease-out; }
 .nb .n-manage .n-row { min-height: 48px; font-size: 16px; color: var(--accent); }
@@ -302,8 +303,8 @@
 .nb .n-save .n-card { padding: 16px; }
 .nb .n-save h2 { font-size: 17px; font-weight: 600; }
 .nb .n-did { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--sub); }
-.nb .n-did li { position: relative; padding-left: 14px; }
-.nb .n-did li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 3px; background: var(--mute); }
+.nb .n-did > div { position: relative; padding-left: 14px; }
+.nb .n-did > div::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 3px; background: var(--mute); }
 .nb .n-save .n-alert { margin-top: 12px; }
 .nb .n-save .n-names { margin-top: 4px; color: var(--text); }
 .nb .n-savebar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 14px; }

@@ -536,12 +536,18 @@ function Offer({ t, offer, known, things, act }: { t: Strings; offer: FoundBridg
                 <p class="n-sum">
                   {t.wouldAppear(shown.length)} · {t.version(offer.version)}
                 </p>
-                <ul class="n-tags">
+                <div class="n-tags" role="list">
                   {few.map((thing) => (
-                    <li key={thing.id}>{thing.name}</li>
+                    <span key={thing.id} role="listitem">
+                      {thing.name}
+                    </span>
                   ))}
-                  {shown.length > few.length && <li class="n-rest">{t.andMore(shown.length - few.length)}</li>}
-                </ul>
+                  {shown.length > few.length && (
+                    <span class="n-rest" role="listitem">
+                      {t.andMore(shown.length - few.length)}
+                    </span>
+                  )}
+                </div>
               </>
             )}
           </div>

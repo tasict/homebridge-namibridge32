@@ -14,6 +14,7 @@
 - Leak, smoke and carbon monoxide sensors that report only an alarm showed
   *No Response* until the first one. As long as the bridge hears from them,
   they now show that all is well.
+- The dots of the list of unsaved changes stood on its numbers.
 
 ## 0.1.1
 
