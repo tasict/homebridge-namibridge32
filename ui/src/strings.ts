@@ -61,6 +61,7 @@ const en = {
   duration: (seconds: number) =>
     seconds < 90 ? many(Math.max(1, Math.round(seconds)), 'second', 'seconds') : many(Math.round(seconds / 60), 'minute', 'minutes'),
   ago: (n: number, unit: Unit) => `${many(n, unit, `${unit}s`)} ago`,
+  span: (n: number, unit: Unit) => many(n, unit, `${unit}s`),
   enterAddress: 'Enter an address',
   address: 'Bridge address',
   addressPlaceholder: 'IP address or hostname',
@@ -106,7 +107,8 @@ const en = {
 
   // Accessories
   things: 'Accessories',
-  willAppear: (n: number) => (n === 1 ? '1 will appear in the Home app' : `${n} will appear in the Home app`),
+  ticked: (n: number) => `${n} ticked, to appear in the Home app`,
+  inHomeOf: (name: string) => `“${name}” in the Home app`,
   search: 'Search names, devices or kinds',
   clearSearch: 'Clear search',
   filter: {
@@ -132,9 +134,6 @@ const en = {
     buttons: 'Buttons',
     sensor: 'Sensor',
   } satisfies Record<ThingType, string>,
-  lightWhite: 'Light, adjustable white',
-  lightColour: 'Light, colours',
-  lightDim: 'Light, dimmable',
   buttons: (n: number) => many(n, 'button', 'buttons'),
   readings: {
     temperature: 'temperature',
@@ -152,16 +151,39 @@ const en = {
     const text = items.join(', ');
     return text.charAt(0).toUpperCase() + text.slice(1);
   },
+  senses: (items: string[]) => (items.length ? `Sensor for ${items.join(', ')}` : 'Sensor'),
+  sep: ', ',
+  kindSep: ' · ',
+  now: {
+    on: 'On',
+    off: 'Off',
+    level: (n: number) => `On at ${n}%`,
+    cut: 'No power',
+    open: 'Open',
+    closed: 'Closed',
+    part: (n: number) => `${n}% open`,
+    failed: 'Not responding',
+    silent: (span: string) => `Not heard from for ${span}`,
+    unheard: 'Not heard yet',
+    battery: (n: number) => `Battery at ${n}%`,
+    is: {
+      contact: ['Closed', 'Open'],
+      motion: ['Nobody there', 'Someone there'],
+      occupancy: ['Nobody there', 'Someone there'],
+      leak: ['Dry', 'Leaking'],
+      smoke: ['No smoke', 'Smoke'],
+      co: ['No gas', 'Gas detected'],
+    } satisfies Partial<Record<ReadingKind, [string, string]>>,
+  },
+  onBridge: (name: string) => `On the bridge: ${name}`,
   switchedBy: (key: string) => `Switched by ${key}`,
   onlyDarkShort: 'Only while it is dark',
-  out: {
-    setting: 'Not in the Home app',
-    new: 'New; not in the Home app yet',
-  },
-  outShort: {
-    setting: 'Left out',
-    key: 'A lamp’s switch',
-    new: 'New',
+  lampKey: 'A lamp’s switch',
+  leaving: 'Leaves the Home app once this is saved. Automations and scenes that use it stop working.',
+  leavingOf: (name: string) => `“${name}” leaves the Home app once this is saved. Automations and scenes that use it stop working.`,
+  bare: {
+    learning: 'The bridge is still learning what this is. It can be ticked after that.',
+    nothing: 'It has nothing the Home app can show.',
   },
   ofDevice: (key: string, device: string) => `${key} (${device})`,
   outKey: (lamp: string) => (lamp ? `The switch of “${lamp}”; not shown by itself` : 'The switch of a lamp; not shown by itself'),
@@ -174,7 +196,6 @@ const en = {
   fold: (name: string) => `Accessories of ${name}`,
 
   // One accessory
-  inHome: 'In the Home app',
   showAs: 'Show as',
   show: {
     light: 'Light',
@@ -219,7 +240,6 @@ const en = {
   copyFailed: 'Selected: copy it yourself',
   warnKind:
     'This accessory is in the Home app already. As a different kind, automations and scenes that use it have to be set up again.',
-  warnGone: 'This accessory is in the Home app already. Once it is out, automations and scenes that use it stop working.',
   warnOthers: (n: number) =>
     `This takes ${many(n, 'accessory', 'accessories')} out of the Home app that ${n === 1 ? 'is' : 'are'} there now. Automations and scenes that use ${n === 1 ? 'it' : 'them'} stop working.`,
 
@@ -257,7 +277,7 @@ const en = {
   // New devices
   addNew: 'Add devices that join later by themselves',
   addNewOn: 'A device paired with a bridge later appears in the Home app by itself.',
-  addNewOff: 'A new device stays out of the Home app until you put it in here.',
+  addNewOff: 'A new device stays out of the Home app until you tick it here.',
   addNewBlocked: 'A bridge can’t be read, so this can’t be switched now: there is no telling which of its accessories to keep.',
   history: 'Keep a history for the Eve app',
   historyHelp:
@@ -334,6 +354,7 @@ const zh: Strings = {
   lockedFor: (wait) => `密碼錯太多次，橋接器暫時不收密碼。${wait}後可以再試。`,
   duration: (seconds) => (seconds < 90 ? `${Math.max(1, Math.round(seconds))} 秒` : `${Math.round(seconds / 60)} 分鐘`),
   ago: (n, unit) => `${n} ${{ minute: '分鐘', hour: '小時', day: '天' }[unit]}前`,
+  span: (n, unit) => `${n} ${{ minute: '分鐘', hour: '小時', day: '天' }[unit]}`,
   enterAddress: '手動輸入位址',
   address: '橋接器的位址',
   addressPlaceholder: 'IP 位址或主機名稱',
@@ -376,7 +397,8 @@ const zh: Strings = {
   bridgeId: (id) => `ID ${id}`,
 
   things: '配件',
-  willAppear: (n) => `${n} 個會出現在「家庭」App`,
+  ticked: (n) => `已勾選 ${n} 個，會出現在「家庭」App`,
+  inHomeOf: (name) => `把「${name}」放進「家庭」App`,
   search: '搜尋名稱、裝置或種類',
   clearSearch: '清除搜尋',
   filter: {
@@ -402,14 +424,11 @@ const zh: Strings = {
     buttons: '按鈕',
     sensor: '感測器',
   },
-  lightWhite: '燈，可調色溫',
-  lightColour: '燈，可調顏色',
-  lightDim: '燈，可調亮度',
   buttons: (n) => `${n} 個按鈕`,
   readings: {
     temperature: '溫度',
     humidity: '濕度',
-    contact: '門窗',
+    contact: '門窗開關',
     motion: '有人經過',
     occupancy: '有人在',
     leak: '漏水',
@@ -419,16 +438,39 @@ const zh: Strings = {
     light: '亮度',
   },
   list: (items) => items.join('、'),
+  senses: (items) => (items.length ? `偵測${items.join('、')}` : '感測器'),
+  sep: '、',
+  kindSep: '，',
+  now: {
+    on: '開',
+    off: '關',
+    level: (n) => `開 ${n}%`,
+    cut: '沒通電',
+    open: '全開',
+    closed: '全關',
+    part: (n) => `打開 ${n}%`,
+    failed: '沒有回應',
+    silent: (span) => `已經 ${span}沒有消息`,
+    unheard: '尚未回報',
+    battery: (n) => `電量剩 ${n}%`,
+    is: {
+      contact: ['關上', '打開'],
+      motion: ['沒有人', '有人'],
+      occupancy: ['沒有人', '有人'],
+      leak: ['乾燥', '漏水'],
+      smoke: ['沒有煙霧', '有煙霧'],
+      co: ['沒有異常', '偵測到氣體'],
+    },
+  },
+  onBridge: (name) => `橋接器上：${name}`,
   switchedBy: (key) => `由「${key}」開關`,
   onlyDarkShort: '只在暗的時候',
-  out: {
-    setting: '不放進「家庭」App',
-    new: '新裝置，還沒放進「家庭」App',
-  },
-  outShort: {
-    setting: '不放進去',
-    key: '燈的開關',
-    new: '新裝置',
+  lampKey: '燈的開關',
+  leaving: '儲存後會從「家庭」App 消失，用到它的自動化和場景會失效。',
+  leavingOf: (name) => `「${name}」儲存後會從「家庭」App 消失，用到它的自動化和場景會失效。`,
+  bare: {
+    learning: '橋接器還在了解它的功能，之後才能勾選。',
+    nothing: '沒有「家庭」App 能顯示的功能。',
   },
   ofDevice: (key, device) => `${key}（${device}）`,
   outKey: (lamp) => (lamp ? `「${lamp}」的開關，不另外出現` : '一盞燈的開關，不另外出現'),
@@ -440,7 +482,6 @@ const zh: Strings = {
   nothingForHome: '這台橋接器上還沒有可以放進「家庭」App 的裝置。',
   fold: (name) => `「${name}」的配件`,
 
-  inHome: '放進「家庭」App',
   showAs: '顯示為',
   show: {
     light: '燈',
@@ -484,7 +525,6 @@ const zh: Strings = {
   copied: '已複製',
   copyFailed: '已選取，請自行複製',
   warnKind: '這個配件已經在「家庭」App 裡。換了種類，用到它的自動化和場景要重新設定。',
-  warnGone: '這個配件已經在「家庭」App 裡。拿掉之後，用到它的自動化和場景會失效。',
   warnOthers: (n) => `這樣會讓 ${n} 個已經在「家庭」App 的配件消失，用到它們的自動化和場景會失效。`,
 
   namedLike: (n, as) => `${n} 個開關的名稱像${as === 'light' ? '燈' : '風扇'}`,
@@ -513,7 +553,7 @@ const zh: Strings = {
 
   addNew: '之後配對的新裝置自己出現',
   addNewOn: '新裝置配對到橋接器之後，會自己出現在「家庭」App。',
-  addNewOff: '新裝置要先在這裡放進去，才會出現在「家庭」App。',
+  addNewOff: '新裝置要先在這裡勾選，才會出現在「家庭」App。',
   addNewBlocked: '有橋接器讀不到，現在不能切換：不知道它有哪些配件要留著。',
   history: '替 Eve App 保留溫濕度紀錄',
   historyHelp: '每個溫濕度感測器每十分鐘記一筆，保留四週，Eve App 會畫成曲線圖。「家庭」App 看不到這些紀錄。',

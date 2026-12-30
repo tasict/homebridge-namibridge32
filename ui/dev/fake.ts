@@ -7,7 +7,7 @@ import { thingsOf } from '../../src/model/things.js';
 import type { WireDevice, WireEndpoint, WireInfo } from '../../src/model/wire.js';
 import type { Api, FoundBridge, NewsResult, ReadResult, StoredThing } from '../src/api.js';
 
-export const SCENARIOS = ['first', 'none', 'one', 'three', 'large', 'offline', 'moved', 'wrongpw', 'locked', 'savefail', 'manual', 'pending'] as const;
+export const SCENARIOS = ['first', 'none', 'one', 'three', 'large', 'offline', 'moved', 'wrongpw', 'locked', 'savefail', 'manual', 'pending', 'zigbeeoff'] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 const REV = 1000;
@@ -39,22 +39,34 @@ const base = (name: string, model: string, eps: WireEndpoint[], more: Partial<Wi
   ...more,
 });
 
-const wallSwitch = (name: string, keys: (string | undefined)[]) =>
+/** `on`: which of its keys are on, counted from 1. */
+const wallSwitch = (name: string, keys: (string | undefined)[], on: number[] = []) =>
   base(
     name,
     `TS000${keys.length}`,
-    keys.map((key, index) => ({ id: index + 1, device: 256, in: [0, 4, 5, 6], out: [], values: { Power: 0 }, ...(key ? { name: key } : {}) })),
+    keys.map((key, index) => ({ id: index + 1, device: 256, in: [0, 4, 5, 6], out: [], values: { Power: on.includes(index + 1) ? 1 : 0 }, ...(key ? { name: key } : {}) })),
   );
-const plug = (name: string) => base(name, 'TS011F', [{ id: 1, device: 81, in: [0, 4, 5, 6, 1794, 2820], out: [], values: { Power: 1 } }]);
-const lamp = (name: string, kind: 'dim' | 'white' | 'colour', more: Partial<WireDevice> = {}) =>
+const plug = (name: string, more: Partial<WireDevice> = {}) =>
+  base(name, 'TS011F', [{ id: 1, device: 81, in: [0, 4, 5, 6, 1794, 2820], out: [], values: { Power: 1 } }], more);
+/** `level`: how bright it is, 0 to 254; 0 for a lamp that is off. */
+const lamp = (name: string, kind: 'dim' | 'white' | 'colour', more: Partial<WireDevice> = {}, level = 0) =>
   base(
     name,
     kind === 'colour' ? 'TS0505B' : kind === 'white' ? 'TS0502B' : 'TS0501B',
-    [{ id: 1, device: kind === 'colour' ? 269 : kind === 'white' ? 268 : 257, in: kind === 'dim' ? [0, 4, 5, 6, 8] : [0, 4, 5, 6, 8, 768], out: [], values: { Power: 1, Dimmer: 153 } }],
+    [
+      {
+        id: 1,
+        device: kind === 'colour' ? 269 : kind === 'white' ? 268 : 257,
+        in: kind === 'dim' ? [0, 4, 5, 6, 8] : [0, 4, 5, 6, 8, 768],
+        out: [],
+        values: { Power: level > 0 ? 1 : 0, Dimmer: level || 153 },
+      },
+    ],
     more,
   );
-const climate = (name: string) =>
-  base(name, 'SNZB-02D', [{ id: 1, device: 770, in: [0, 1, 1026, 1029], out: [], values: { Temperature: 23.5, Humidity: 58 } }], { sleepy: true, battery: 76 });
+/** Without `values` it hasn't said anything since the bridge started. */
+const climate = (name: string, values: Record<string, number> = { Temperature: 23.5, Humidity: 58 }, more: Partial<WireDevice> = {}) =>
+  base(name, 'SNZB-02D', [{ id: 1, device: 770, in: [0, 1, 1026, 1029], out: [], values }], { sleepy: true, battery: 76, ...more });
 const motion = (name: string) => base(name, 'SNZB-03', [{ id: 1, device: 1026, in: [0, 1, 1030], out: [], values: { Occupancy: 0 } }], { sleepy: true, battery: 91 });
 /** It says of the light only whether it is dark (0) or bright. */
 const presence = (name: string) => base(name, 'SNZB-06P', [{ id: 1, device: 263, in: [0, 1030, 1024], out: [], values: { Occupancy: 1, Illuminance: 255 } }]);
@@ -64,8 +76,16 @@ const radar = (name: string, illuminance: number) =>
 /** It measures the light in lux, and shows it in the Home app as well. */
 const luxMotion = (name: string, lux: number) =>
   base(name, 'ZG-204ZL', [{ id: 1, device: 1026, in: [0, 1, 1280], out: [], values: { Occupancy: 0, Lux: lux } }], { sleepy: true, battery: 83 });
-const door = (name: string) => base(name, 'SNZB-04', [{ id: 1, device: 1026, in: [0, 1, 1280], out: [], values: { Contact: 0 } }], { sleepy: true, battery: 64 });
-const leak = (name: string) => base(name, 'SNZB-05', [{ id: 1, device: 1026, in: [0, 1, 1280], out: [], values: { Water: 0 } }], { sleepy: true, battery: 88 });
+const door = (name: string, more: Partial<WireDevice> = {}, open = false) =>
+  base(name, 'SNZB-04', [{ id: 1, device: 1026, in: [0, 1, 1280], out: [], values: { Contact: open ? 1 : 0 } }], { sleepy: true, battery: 64, ...more });
+const leak = (name: string, more: Partial<WireDevice> = {}) =>
+  base(name, 'SNZB-05', [{ id: 1, device: 1026, in: [0, 1, 1280], out: [], values: { Water: 0 } }], { sleepy: true, battery: 88, ...more });
+/** It passes messages on and is nothing else. */
+const repeater = (name: string) => base(name, 'TS0207', [{ id: 1, device: 8, in: [0, 3], out: [25] }]);
+/** One that has a relay as well, which could be a switch in HomeKit. */
+const relay = (name: string) => base(name, 'ZBMINI', [{ id: 1, device: 256, in: [0, 4, 5, 6], out: [], values: { Power: 0 } }]);
+/** Just paired: the bridge is in the middle of asking it what it is. */
+const asked = (name: string) => base(name, '', [{ id: 1 }], { ready: false, step: 2, sleepy: true });
 const remote = (name: string, keys = 4) =>
   base(
     name,
@@ -82,7 +102,7 @@ type Words = (en: string, zh: string) => string;
 /** A flat with one bridge. */
 function smallHome(w: Words): WireDevice[] {
   const hall = wallSwitch(w('Hall switch', '玄關開關'), [w('Hall light', '走廊燈'), w('Porch light', '門口燈')]);
-  const living = wallSwitch(w('Living room switch', '客廳開關'), [w('Ceiling lights', '客廳主燈'), w('Wall lights', '客廳壁燈'), w('Ceiling fan', '客廳吊扇')]);
+  const living = wallSwitch(w('Living room switch', '客廳開關'), [w('Ceiling lights', '客廳主燈'), w('Wall lights', '客廳壁燈'), w('Ceiling fan', '客廳吊扇')], [1]);
   const bedroom = wallSwitch(w('Bedroom switch', '臥室開關'), [undefined, undefined]);
   return [
     hall,
@@ -90,7 +110,7 @@ function smallHome(w: Words): WireDevice[] {
     bedroom,
     wallSwitch(w('Bathroom switch', '浴室開關'), [w('Bathroom light', '浴室燈')]),
     lamp(w('Bedroom lamp', '臥室吸頂燈'), 'white', { fed: { dev: bedroom.ieee, ep: 1 } }),
-    lamp(w('Reading lamp', '閱讀燈'), 'colour'),
+    lamp(w('Reading lamp', '閱讀燈'), 'colour', {}, 153),
     lamp(w('Shelf strip', '書櫃燈條'), 'dim'),
     plug(w('Desk plug', '書桌插座')),
     curtain(w('Balcony curtain', '陽台窗簾')),
@@ -147,12 +167,12 @@ function largeHome(w: Words, floor: 1 | 2): WireDevice[] {
           : index % 4 === 2
             ? [undefined, undefined]
             : [w(`${en} main`, `${zh}大燈`)];
-    devices.push(wallSwitch(w(`${en} switch`, `${zh}開關`), keys));
+    devices.push(wallSwitch(w(`${en} switch`, `${zh}開關`), keys, index % 5 === 0 ? [1] : index % 7 === 3 ? [1, 2] : []));
     if (index % 3 === 0) {
       devices.push(plug(w(`${en} plug`, `${zh}插座`)));
     }
     if (index % 3 === 1) {
-      devices.push(climate(w(`${en} climate`, `${zh}溫濕度計`)));
+      devices.push(climate(w(`${en} climate`, `${zh}溫濕度計`), { Temperature: 21 + index * 0.5, Humidity: 52 + index }));
     }
     if (index % 5 === 2) {
       devices.push(motion(w(`${en} motion`, `${zh}人體感測器`)));
@@ -162,12 +182,19 @@ function largeHome(w: Words, floor: 1 | 2): WireDevice[] {
     const kitchen = wallSwitch(w('Kitchen island switch', '中島開關'), [w('Island pendants', '中島吊燈'), w('Extractor fan', '抽油煙機'), w('Counter lights', '檯面燈'), w('Kettle', '快煮壺')]);
     devices.push(
       kitchen,
-      lamp(w('Living room floor lamp', '客廳立燈'), 'colour'),
+      lamp(w('Living room floor lamp', '客廳立燈'), 'colour', {}, 153),
       lamp(w('Reading lamp', '閱讀燈'), 'white'),
-      lamp(w('Cabinet lights', '餐櫃燈'), 'white', { fed: { dev: kitchen.ieee, ep: 3 } }),
+      // its key is off, so it has no power and can't answer
+      lamp(w('Cabinet lights', '餐櫃燈'), 'white', { fed: { dev: kitchen.ieee, ep: 3 }, power: 'off', failed: true }, 153),
       curtain(w('Living room curtain', '客廳窗簾')),
       door(w('Front door', '大門')),
-      leak(w('Sink leak sensor', '水槽漏水感測器')),
+      door(w('Back door', '後門'), { seen: Math.floor(Date.now() / 1000) - 4 * 86400, battery: 3 }),
+      leak(w('Sink leak sensor', '水槽漏水感測器'), { battery: 12 }),
+      plug(w('Freezer plug', '冷凍櫃插座'), { failed: true }),
+      climate(w('Cellar climate', '地下室溫濕度計'), {}),
+      relay(w('Stairs repeater', '樓梯訊號延伸器')),
+      repeater(w('Hallway repeater', '走廊訊號延伸器')),
+      asked(w('New remote', '新的遙控器')),
       presence(w('Kitchen presence', '廚房存在感測器')),
       radar(w('Study presence', '書房存在感測器'), 15316),
       air(w('Living room air', '客廳空氣品質')),
@@ -177,12 +204,12 @@ function largeHome(w: Words, floor: 1 | 2): WireDevice[] {
     );
   } else {
     devices.push(
-      lamp(w('Bedside lamp left', '床頭燈（左）'), 'colour'),
+      lamp(w('Bedside lamp left', '床頭燈（左）'), 'colour', {}, 51),
       lamp(w('Bedside lamp right', '床頭燈（右）'), 'colour'),
       lamp(w('Wardrobe strip', '更衣室燈條'), 'dim'),
       curtain(w('Main bedroom curtain', '主臥室窗簾')),
       curtain(w('Kids’ room blind', '兒童房捲簾')),
-      door(w('Balcony door', '陽台門')),
+      door(w('Balcony door', '陽台門'), {}, true),
       remote(w('Bedside remote', '床頭遙控器'), 4),
       luxMotion(w('Landing motion', '樓梯間人體感測器'), 6),
       wallSwitch(w('The switch next to the big window in the upstairs corridor', '二樓走廊靠落地窗那一側的三鍵開關'), [
@@ -295,6 +322,13 @@ function world(scenario: Scenario, zh: boolean): World {
       // the sensor that says dark or bright, and one that knows nothing of the light: somebody wrote that by hand
       const blind = down.devices.find((d) => d.model === 'SNZB-03');
       settings.accessories = down.devices.filter((d) => d.model === 'SNZB-06P' || d === blind).map((d) => ({ id: d.ieee, dark: true }));
+      // some are called something else in the Home app than on the bridge, and one was left out on purpose
+      const one = (model: string) => down.devices.find((d) => d.model === model)!.ieee;
+      settings.accessories.push(
+        { id: one('SNZB-05'), name: w('Kitchen floor leak', '廚房地板漏水') },
+        { id: `${one('TS0004')}/1`, show: 'light', name: w('Pendants', '吊燈') },
+        { id: `${one('ZBMINI')}/1`, hide: true },
+      );
       return { settings, bridges: [{ bridge: down, heardAfter: 500 }, { bridge: up, heardAfter: 900 }] };
     }
     case 'offline': {
@@ -327,6 +361,9 @@ function world(scenario: Scenario, zh: boolean): World {
       const stored = [...storedBy(before, [hall]), ...storedBy(before, [{ ...hall, devices: [removed] }])];
       return { settings, bridges: [{ bridge: hall, heardAfter: 600 }], stored };
     }
+    case 'zigbeeoff':
+      // The bridge answers, but its radio is off: two minutes later nobody knows how anything is
+      return { settings: settingsFor(hall), bridges: [{ bridge: { ...hall, state: 'disabled' }, heardAfter: 600 }] };
     case 'locked':
       return {
         settings: settingsFor(hall, attic),
@@ -401,7 +438,11 @@ export function fakeApi(options: FakeOptions): FakeApi {
     const devices: WireDevice[] = [];
     if (Date.now() - switched > LIFE_MS) {
       switched = Date.now();
-      const able = there.devices.flatMap((device) => device.eps.filter((ep) => typeof ep.values?.Power === 'number').map((ep) => ({ device, ep })));
+      // but nothing that doesn't answer, and no key a lamp without power hangs on
+      const fixed = new Set(there.devices.filter((d) => d.power).map((d) => `${d.fed?.dev}/${d.fed?.ep}`));
+      const able = there.devices
+        .filter((device) => !device.failed && !device.power)
+        .flatMap((device) => device.eps.filter((ep) => typeof ep.values?.Power === 'number' && !fixed.has(`${device.ieee}/${ep.id}`)).map((ep) => ({ device, ep })));
       const one = able[(turn += 5) % Math.max(1, able.length)];
       if (one) {
         one.ep.values = { ...one.ep.values, Power: one.ep.values!.Power ? 0 : 1 };

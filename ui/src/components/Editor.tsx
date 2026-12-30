@@ -119,16 +119,6 @@ export function Editor({ t, id, thing, block, things, devices, home, settings, w
         </div>
       )}
 
-      <div class="n-f">
-        <span class="n-fl">{t.inHome}</span>
-        <Switch on={inHome} label={t.inHome} onChange={(visible) => onEdit({ visible })} />
-      </div>
-      {was && !inHome && (
-        <Alert kind="warn" live>
-          {t.warnGone}
-        </Alert>
-      )}
-
       {thing.choices.length > 0 && shownAs && (
         <div class="n-f n-stack">
           <span class="n-fl">{t.showAs}</span>

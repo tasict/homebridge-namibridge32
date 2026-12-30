@@ -1,9 +1,10 @@
 // The accessories as the page lays them out: one block per device, the keys
 // of a wall switch side by side as on the wall, everything else a row each.
-import { deviceName, isKnown, type Thing, type ThingType } from '../../../src/model/things.js';
+import type { Settings } from '../../../src/model/settings.js';
+import { deviceName, isKnown, thingsOf, type Thing, type ThingType } from '../../../src/model/things.js';
 import type { WireDevice } from '../../../src/model/wire.js';
 
-/** What the list can be narrowed to. `out`: what isn't in HomeKit. */
+/** What the list can be narrowed to: a kind, in HomeKit or not, or `out` for all that isn't in HomeKit. */
 export type Filter = 'all' | ThingType | 'out';
 
 export const FILTERS: readonly Filter[] = ['all', 'light', 'switch', 'outlet', 'fan', 'curtain', 'sensor', 'buttons', 'out'];
@@ -53,22 +54,34 @@ export function blocksOf(devices: WireDevice[], things: Thing[], language?: stri
 
 export const thingsIn = (block: Block): Thing[] => [...block.keys, ...block.rows];
 
+/**
+ * A kind has those that are left out as well: what somebody takes out of
+ * HomeKit while looking at the lights stays where it is.
+ */
 export function passes(thing: Thing, filter: Filter): boolean {
   if (filter === 'all') {
     return true;
   }
-  return filter === 'out' ? !!thing.hidden : !thing.hidden && thing.type === filter;
+  return filter === 'out' ? !!thing.hidden : thing.type === filter;
 }
 
 /** An accessory whose temperature or humidity can be kept for the Eve app. */
 export const isClimate = (thing: Thing) => !thing.hidden && !!thing.readings?.some((r) => r.kind === 'temperature' || r.kind === 'humidity');
 
-/** How many things each filter would leave. */
-export function countsOf(things: Thing[]): Record<Filter, number> {
+/**
+ * How many each filter would leave. `bare`: devices that are no accessory at
+ * all, which aren't in HomeKit either.
+ */
+export function countsOf(things: Thing[], bare = 0): Record<Filter, number> {
   const counts = Object.fromEntries(FILTERS.map((filter) => [filter, 0])) as Record<Filter, number>;
+  counts.all = bare;
+  counts.out = bare;
   for (const thing of things) {
     counts.all += 1;
-    counts[thing.hidden ? 'out' : thing.type] += 1;
+    counts[thing.type] += 1;
+    if (thing.hidden) {
+      counts.out += 1;
+    }
   }
   return counts;
 }
@@ -80,16 +93,29 @@ const fold = (text: string) => text.normalize('NFKC').toLowerCase();
  * its name, its device's, the model, or one of `more` (its bridge, its kind).
  */
 export function found(thing: Thing, block: Block, query: string, more: string[] = []): boolean {
+  return foundDevice(block, query, [thing.name, ...more]);
+}
+
+/** The same for a device that is no accessory: by its name, its model, or one of `more`. */
+export function foundDevice(block: Block, query: string, more: string[] = []): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) {
     return true;
   }
-  const hay = fold([thing.name, block.name, block.device.model ?? '', ...more].join('\n'));
+  const hay = fold([block.name, block.device.model ?? '', ...more].join('\n'));
   return words.every((word) => hay.includes(word));
 }
 
+/**
+ * What the bridge's own page calls each thing, by its id: its name as it
+ * would be had nobody given it another in the settings.
+ */
+export function namesOnBridge(devices: WireDevice[], settings: Pick<Settings, 'devices'>): Map<string, string> {
+  return new Map(thingsOf(devices, { devices: settings.devices }).map((thing) => [thing.id, thing.name]));
+}
+
 /** Roughly how tall a block is, in rows, to share blocks out evenly. */
-const weight = (block: Block) => (block.keys.length > 0 ? 2 : 0) + block.rows.length || 1;
+const weight = (block: Block) => (block.keys.length > 0 ? 2.5 : 0) + block.rows.length || 1;
 
 /**
  * Blocks in `count` columns of about the same height, read down the first

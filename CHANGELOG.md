@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The settings page shows how each device is now. Lamps were drawn as lit
+  whether they were on or not.
+- It lists every device of a bridge, with a tick for those in the Home app, and
+  the name a device has on the bridge where the accessory is called otherwise.
+
+### Fixed
+
+- Leak, smoke and carbon monoxide sensors that report only an alarm showed
+  *No Response* until the first one. As long as the bridge hears from them,
+  they now show that all is well.
+
 ## 0.1.1
 
 ### Fixed

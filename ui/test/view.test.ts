@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deviceName, thingsOf } from '../../src/model/things';
 import { hostOf } from '../src/logic/host';
-import { agoOf, blocksOf, columnsOf, countsOf, found, isClimate, keyNumber, passes, thingsIn } from '../src/logic/view';
+import { agoOf, blocksOf, columnsOf, countsOf, found, foundDevice, isClimate, keyNumber, namesOnBridge, passes, thingsIn } from '../src/logic/view';
 import { stringsFor } from '../src/strings';
 import type { WireDevice } from '../../src/model/wire';
 import { CLIMATE, WALL, devices, plain } from './home';
@@ -47,16 +47,22 @@ describe('blocksOf', () => {
 });
 
 describe('finding', () => {
-  it('counts what each filter leaves', () => {
-    expect(countsOf(things)).toEqual({ all: 7, light: 3, switch: 0, outlet: 1, fan: 0, curtain: 0, sensor: 1, buttons: 0, out: 2 });
+  it('counts what each filter leaves, a kind with those that aren’t in HomeKit', () => {
+    expect(countsOf(things)).toEqual({ all: 7, light: 3, switch: 1, outlet: 1, fan: 0, curtain: 0, sensor: 2, buttons: 0, out: 2 });
   });
 
-  it('filters by kind, and keeps what is not in HomeKit apart', () => {
+  it('counts devices that are no accessory among all, and among what isn’t in HomeKit', () => {
+    expect(countsOf(things, 3)).toMatchObject({ all: 10, out: 5, sensor: 2 });
+    expect(countsOf([], 1)).toMatchObject({ all: 1, out: 1 });
+  });
+
+  it('filters by kind whether in HomeKit or not, so that nothing leaves the list as it is unticked', () => {
     const porch = things.find((t) => t.id === `${WALL}/2`)!;
     const climate = things.find((t) => t.id === CLIMATE)!;
     expect(passes(porch, 'light')).toBe(true);
     expect(passes(porch, 'switch')).toBe(false);
-    expect(passes(climate, 'sensor')).toBe(false);
+    expect(passes(porch, 'out')).toBe(false);
+    expect(passes(climate, 'sensor')).toBe(true);
     expect(passes(climate, 'out')).toBe(true);
     expect(passes(climate, 'all')).toBe(true);
   });
@@ -78,6 +84,26 @@ describe('finding', () => {
     expect(found(porch, wall, 'ｔｓ0002')).toBe(true);
     expect(found(porch, wall, 'porch kitchen')).toBe(false);
     expect(found(porch, wall, 'upstairs', ['Upstairs'])).toBe(true);
+  });
+
+  it('finds a device that is no accessory by its name or model', () => {
+    const repeater: WireDevice = { ieee: 'FADEC0DE000000F1', name: 'Attic repeater', model: 'TS0207', eps: [{ id: 1, in: [0, 3], out: [25] }] };
+    const [block] = blocksOf([repeater], [], 'en');
+    expect(foundDevice(block, '')).toBe(true);
+    expect(foundDevice(block, 'attic rep')).toBe(true);
+    expect(foundDevice(block, 'ts0207')).toBe(true);
+    expect(foundDevice(block, 'nothing', ['It has nothing the Home app can show.'])).toBe(true);
+    expect(foundDevice(block, 'cellar')).toBe(false);
+  });
+
+  it('knows what the bridge calls each thing, whatever it is called here', () => {
+    const renamed = { accessories: [{ id: `${WALL}/2`, name: 'Front porch' }, { id: CLIMATE, name: 'Weather' }], devices: [{ id: CLIMATE, split: true }] };
+    const names = namesOnBridge(devices, renamed);
+    expect(names.get(`${WALL}/2`)).toBe('Porch');
+    expect(names.get(`${WALL}/1`)).toBe('Hall light');
+    // as the settings split it, so that every thing on the page has its name
+    expect(thingsOf(devices, renamed).every((t) => names.has(t.id))).toBe(true);
+    expect(names.get(`${CLIMATE}/1/Temperature`)).toBe('Climate');
   });
 });
 
