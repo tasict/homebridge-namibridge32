@@ -1,7 +1,7 @@
 {
   "name": "homebridge-namibridge32",
   "displayName": "NamiBridge32",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Homebridge plugin for NamiBridge32, the Zigbee and Bluetooth bridge. Finds the bridges at home by itself and talks to them directly, without an MQTT server.",
   "type": "module",
   "main": "dist/index.js",
