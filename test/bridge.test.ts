@@ -216,6 +216,18 @@ describe('finding', () => {
     expect(await news({ ...at, since: next.rev })).toMatchObject({ all: true, devices: [{ ieee: SWITCH }] });
     expect(one.logins).toBe(1);
     expect(one.logouts).toBe(0);
+
+    // Its session was needed for somebody else: once more, without a word to the page
+    one.logOutAll();
+    expect(await news({ ...at, since: next.rev })).toMatchObject({ ok: true });
+    expect(one.logins).toBe(2);
+    // A bridge that was away is asked for everything
+    await one.stop();
+    expect(await news({ ...at, since: next.rev })).toEqual({ ok: false, error: 'no_answer' });
+    one.restart();
+    await one.start();
+    expect(await news({ ...at, since: 5 })).toMatchObject({ ok: true, all: true, devices: [{ ieee: SWITCH }] });
+    expect(one.polls.at(-1)!.since).toBe(0);
     await closeAll();
     expect(one.logouts).toBe(1);
 

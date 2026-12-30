@@ -18,8 +18,8 @@ import { stringsFor } from './strings.js';
 const PUSH_MS = 250;
 /** How often a bridge is asked what is new, while somebody looks at the page. */
 const NEWS_MS = 2000;
-/** It is silent for a while when it looks for updates, so once isn't gone. */
-const MISSES = 4;
+/** It is silent for a while when it looks for updates or starts again. The plugin waits as long, too. */
+const GONE_MS = 120_000;
 
 export function App({ api }: { api: Api }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -176,7 +176,7 @@ export function App({ api }: { api: Api }) {
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     let over = false;
-    const follow = async (id: string, misses: number) => {
+    const follow = async (id: string, silentSince?: number) => {
       const each = known.current[id];
       const bridge = bridgeOf(id);
       if (!document.hidden && bridge && each?.rev !== undefined && !each.reading) {
@@ -187,20 +187,23 @@ export function App({ api }: { api: Api }) {
           return;
         }
         if (news.ok) {
-          misses = 0;
+          silentSince = undefined;
           setData((all) => {
             const next = all[id] === undefined ? undefined : withNews(all[id], news);
             return next === undefined || next === all[id] ? all : { ...all, [id]: next };
           });
-        } else if (news.error !== 'no_answer' || ++misses >= MISSES) {
-          take(id, news, bridge.password); // and this ends here
-          return;
+        } else {
+          silentSince ??= Date.now();
+          if (news.error !== 'no_answer' || Date.now() - silentSince >= GONE_MS) {
+            take(id, news, bridge.password); // and this ends here
+            return;
+          }
         }
       }
-      timers.set(id, setTimeout(() => void follow(id, misses), NEWS_MS));
+      timers.set(id, setTimeout(() => void follow(id, silentSince), NEWS_MS));
     };
     for (const id of telling.split(',').filter(Boolean)) {
-      timers.set(id, setTimeout(() => void follow(id, 0), NEWS_MS));
+      timers.set(id, setTimeout(() => void follow(id), NEWS_MS));
     }
     return () => {
       over = true;

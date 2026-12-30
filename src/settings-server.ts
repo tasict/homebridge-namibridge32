@@ -70,12 +70,13 @@ export async function find(onFound: (bridge: FoundBridge) => void, listen?: List
 const KEEP_MS = 15_000;
 const kept = new Map<string, { client: BridgeClient; timer?: NodeJS.Timeout }>();
 
-function clientOf(host: string, password: string): { key: string; client: BridgeClient } {
+function clientOf(host: string, password: string): { key: string; client: BridgeClient; fresh: boolean } {
   const key = `${host}\n${password}`;
+  const fresh = !kept.has(key);
   const one = kept.get(key) ?? { client: new BridgeClient(host, password, PATIENCE_MS) };
   clearTimeout(one.timer);
   kept.set(key, one);
-  return { key, client: one.client };
+  return { key, client: one.client, fresh };
 }
 
 async function drop(key: string): Promise<void> {
@@ -148,9 +149,10 @@ export async function read(storage: string | undefined, at: At): Promise<ReadRes
 
 /** What changed on a bridge that was read, after `since`. */
 export async function news(at: At): Promise<NewsResult> {
-  const { key, client } = clientOf(text(at?.host).trim(), text(at?.password));
+  const { key, client, fresh } = clientOf(text(at?.host).trim(), text(at?.password));
   try {
-    const list = await client.devices(typeof at?.since === 'number' ? at.since : 0);
+    // After a failure the bridge may have started again, and counts anew
+    const list = await client.devices(!fresh && typeof at?.since === 'number' ? at.since : 0);
     keep(key);
     return newsOf(list);
   } catch (error) {
