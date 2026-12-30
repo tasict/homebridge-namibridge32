@@ -6,7 +6,7 @@
 import type { ReadingKind, ThingType } from '../../src/model/things.js';
 import type { BridgeError } from './api.js';
 import type { Guess } from './logic/suggest.js';
-import type { Filter } from './logic/view.js';
+import type { Filter, View } from './logic/view.js';
 
 type Unit = 'minute' | 'hour' | 'day';
 type ShowAs = 'light' | 'switch' | 'outlet' | 'fan' | 'motion' | 'occupancy';
@@ -123,6 +123,8 @@ const en = {
     out: 'Not in Home',
   } satisfies Record<Filter, string>,
   filterBy: 'Show',
+  viewAs: 'View',
+  view: { cards: 'Cards', list: 'List' } satisfies Record<View, string>,
   selectSeveral: 'Select several',
   done: 'Done',
   kind: {
@@ -164,6 +166,7 @@ const en = {
     part: (n: number) => `${n}% open`,
     failed: 'Not responding',
     silent: (span: string) => `Not heard from for ${span}`,
+    silentBrief: (span: string) => `Silent for ${span}`,
     unheard: 'Not heard yet',
     battery: (n: number) => `Battery at ${n}%`,
     is: {
@@ -178,7 +181,7 @@ const en = {
   onBridge: (name: string) => `On the bridge: ${name}`,
   switchedBy: (key: string) => `Switched by ${key}`,
   onlyDarkShort: 'Only while it is dark',
-  lampKey: 'A lamp’s switch',
+  lampKey: 'Lamp switch',
   leaving: 'Leaves the Home app once this is saved. Automations and scenes that use it stop working.',
   leavingOf: (name: string) => `“${name}” leaves the Home app once this is saved. Automations and scenes that use it stop working.`,
   bare: {
@@ -188,6 +191,7 @@ const en = {
   ofDevice: (key: string, device: string) => `${key} (${device})`,
   outKey: (lamp: string) => (lamp ? `The switch of “${lamp}”; not shown by itself` : 'The switch of a lamp; not shown by itself'),
   keyNumber: (n: number) => `Key ${n}`,
+  keyOn: (device: string, n: number) => `${device}, key ${n}`,
   notReady: 'The bridge is still learning what this device can do.',
   noMatch: 'No accessories match',
   clearFilters: 'Clear search and filter',
@@ -413,6 +417,8 @@ const zh: Strings = {
     out: '不在「家庭」App',
   },
   filterBy: '顯示',
+  viewAs: '顯示方式',
+  view: { cards: '卡片', list: '清單' },
   selectSeveral: '選取多個',
   done: '完成',
   kind: {
@@ -451,6 +457,7 @@ const zh: Strings = {
     part: (n) => `打開 ${n}%`,
     failed: '沒有回應',
     silent: (span) => `已經 ${span}沒有消息`,
+    silentBrief: (span) => `${span}沒消息`,
     unheard: '尚未回報',
     battery: (n) => `電量剩 ${n}%`,
     is: {
@@ -475,6 +482,7 @@ const zh: Strings = {
   ofDevice: (key, device) => `${key}（${device}）`,
   outKey: (lamp) => (lamp ? `「${lamp}」的開關，不另外出現` : '一盞燈的開關，不另外出現'),
   keyNumber: (n) => `第 ${n} 鍵`,
+  keyOn: (device, n) => `${device}的第 ${n} 鍵`,
   notReady: '橋接器還在讀取這個裝置的功能。',
   noMatch: '沒有符合的配件',
   clearFilters: '清除搜尋和篩選',

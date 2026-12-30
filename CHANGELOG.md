@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- The accessories can be shown as a list, a line for each, instead of cards.
+  The page remembers which.
+
 ### Changed
 
 - The settings page shows how each device is now. Lamps were drawn as lit

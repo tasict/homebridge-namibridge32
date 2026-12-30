@@ -3,8 +3,9 @@
 // has both open reads the same on each.
 import type { Thing } from '../../../src/model/things.js';
 import type { Strings } from '../strings.js';
+import { countsInDark } from './dark.js';
 import type { Now, ReadingNow } from './now.js';
-import { agoOf } from './view.js';
+import { agoOf, keyNumber, thingsIn, type Block } from './view.js';
 
 /** From here down a battery is worth a word. */
 export const LOW_BATTERY = 20;
@@ -16,13 +17,51 @@ export interface Said {
   unknown: boolean;
   /** Empty where there is nothing to say: a remote, or a bridge that says why itself. */
   text: string;
+  /** The same for where there is little room, if it can be said in fewer words. */
+  brief?: string;
   /** Something to look after: no answer, silent for days, water on the floor. */
   bad: boolean;
   /** A battery that is nearly empty, in words. */
   battery?: string;
+  /** The same as a number, for beside a picture of one. */
+  low?: number;
 }
 
 const ALARMS = new Set(['leak', 'smoke', 'co']);
+
+const refId = (ref: { dev: string; ep: number } | undefined) => (ref ? `${ref.dev}/${ref.ep}` : '');
+
+/** What else is said of a thing that stays as it is whatever the device does. `things`: all on its bridge. */
+export function notesOf(t: Strings, thing: Thing, things: Thing[]): string[] {
+  const notes: string[] = [];
+  if (thing.hidden === 'key') {
+    const lamp = things.find((other) => other.id !== thing.id && other.type === 'light' && refId(other.power) === thing.id);
+    notes.push(t.outKey(lamp?.name ?? ''));
+  }
+  if (thing.type === 'light' && refId(thing.power) !== thing.id) {
+    const key = things.find((other) => other.id === refId(thing.power));
+    if (key) {
+      notes.push(t.switchedBy(key.name));
+    }
+  }
+  if (countsInDark(thing)) {
+    notes.push(t.onlyDarkShort);
+  }
+  return notes;
+}
+
+/**
+ * The device a thing is a part of, and which key of it: what a card shows by
+ * putting the keys of a wall switch side by side, in words for where they
+ * aren't. Nothing for a thing that is its device.
+ */
+export function whereOf(t: Strings, block: Block, thing: Thing): string | undefined {
+  if (thingsIn(block).length < 2) {
+    return undefined;
+  }
+  const key = keyNumber(block, thing);
+  return key > 0 ? t.keyOn(block.name, key) : block.name;
+}
 
 /**
  * What an accessory is, in a word or two. It stands where the state does
@@ -61,7 +100,8 @@ function readingText(t: Strings, { kind, value }: ReadingNow & { value: number }
 export function sayOf(t: Strings, thing: Thing, now: Now, at: number): Said {
   const said: Said = { lit: false, unknown: false, text: '', bad: false };
   if (thing.battery && now.battery !== undefined && now.battery <= LOW_BATTERY) {
-    said.battery = t.now.battery(Math.round(now.battery));
+    said.low = Math.round(now.battery);
+    said.battery = t.now.battery(said.low);
   }
   if (now.why) {
     said.unknown = true;
@@ -70,6 +110,7 @@ export function sayOf(t: Strings, thing: Thing, now: Now, at: number): Said {
     } else if (now.why === 'silent' && now.seen !== undefined) {
       const { n, unit } = agoOf(now.seen, at);
       said.text = t.now.silent(t.span(n, unit));
+      said.brief = t.now.silentBrief(t.span(n, unit));
     } else if (now.why === 'unheard') {
       said.text = t.now.unheard;
     }

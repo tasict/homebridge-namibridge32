@@ -12,6 +12,7 @@
   --card: rgba(118, 118, 128, .09);   /* a card on the dialog, whatever its colour */
   --fill: rgba(118, 118, 128, .14);   /* buttons, icon tiles and tracks on a card */
   --accent: #0058CF; --ink: #0052BD; --tint: rgba(0, 96, 223, .1);
+  --rowon: rgba(118, 118, 128, .09); --rowsel: rgba(0, 96, 223, .1);   /* a line of the list that is open, or selected */
   --btn: #0060DF; --btnbad: #C4001A; --on: #34C759;
   --ok: #19682B; --okbg: rgba(52, 199, 89, .15);
   --warn: #8F3F00; --warnbg: rgba(255, 149, 0, .16);
@@ -34,6 +35,7 @@
   --card: rgba(128, 128, 138, .17);
   --fill: rgba(128, 128, 138, .24);
   --accent: #6CB4FF; --ink: #9CCDFF; --tint: rgba(90, 169, 255, .18);
+  --rowon: rgba(128, 128, 138, .12); --rowsel: rgba(90, 169, 255, .1);   /* fainter than a card and the tint: red and dimmed names stay readable on them */
   --btn: #0A6CDB; --on: #30D158;
   --ok: #3ADA62; --okbg: rgba(48, 209, 88, .16);
   --warn: #FFC366; --warnbg: rgba(255, 159, 10, .18);
@@ -248,6 +250,66 @@
 .nb .n-key .n-tck { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; }
 .nb .n-miss { opacity: .42; }
 
+/* The same accessories as a list: a line for each, to see many at once.
+   Compact for a mouse; a finger gets its 44 px further down. */
+.nb .n-head .n-view { flex: none; margin-left: auto; }
+.nb .n-view button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px; }
+.nb .n-view button::after { top: -6px; bottom: -6px; }
+.nb .n-col.n-list { gap: 0; padding: 3px 0; }
+.nb .n-lg + .n-lg { border-top: 1px solid var(--sep); }
+.nb .n-lc { display: flex; gap: 8px; align-items: baseline; padding: 7px 12px 1px 70px; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--sub); }
+.nb .n-lc > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb .n-lc > small { flex: 1; min-width: 0; font-weight: 400; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb .n-lr { display: flex; align-items: stretch; width: 100%; min-height: 32px; }
+.nb .n-list .n-tick { width: 38px; padding-left: 12px; }
+.nb .n-list .n-box { width: 18px; height: 18px; border-radius: 6px; }
+.nb .n-list .n-box > svg { width: 13px; height: 13px; }
+.nb .n-lh { flex: 1; min-width: 0; display: grid; grid-template-columns: 24px minmax(0, 1.1fr) minmax(0, .85fr) 16px; align-items: center; column-gap: 8px; padding: 4px 8px 4px 0; }
+.nb .n-g { width: 24px; height: 24px; border-radius: 7px; background: var(--fill); color: var(--ink); display: flex; align-items: center; justify-content: center; transition: background .2s, color .2s; }
+.nb .n-g.n-lit { background: var(--litbg); color: var(--lampInk); }
+.nb .n-g.n-unk { background: none; box-shadow: inset 0 0 0 1.5px var(--sep); color: var(--sub); }
+.nb .n-ln { font-size: 14px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb .n-lw { font-size: 13px; line-height: 1.3; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* The state gives way before the battery does */
+.nb .n-low { display: flex; align-items: center; gap: 8px; }
+.nb .n-low > .n-lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nb .n-low > .n-ill { flex: none; display: inline-flex; align-items: center; gap: 3px; }
+.nb .n-out .n-ln { opacity: .66; }
+.nb .n-lb { grid-template-columns: 24px minmax(0, 1fr); row-gap: 1px; padding-right: 12px; }
+.nb .n-lb > .n-g { grid-row: 1 / 3; }
+.nb .n-lb > .n-lw { grid-column: 2; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.nb .n-lh > .n-chev { opacity: .5; }
+.nb button.n-lh:active, .nb button.n-lr:active { background: var(--fill); }
+@media (hover: hover) {
+  .nb button.n-lh:hover, .nb button.n-lr:hover { background: var(--rowon); }
+}
+.nb .n-li.n-open { background: var(--rowon); }
+.nb .n-list .n-tck { width: 16px; height: 16px; border-width: 1.5px; }
+.nb [aria-checked=true] > .n-lh > .n-tck { border-color: var(--btn); background: var(--btn); color: #fff; }
+.nb button.n-lr[aria-checked=true] { background: var(--rowsel); }
+.nb .n-list .n-leave { margin: 2px 10px 8px 38px; }
+.nb .n-list .n-ed::before { left: 0; }
+.nb .n-about { padding: 9px 16px 0; font-size: 13px; line-height: 1.45; color: var(--sub); }
+.nb .n-about > span { display: block; overflow-wrap: anywhere; }
+/* An opened line says all it has, however long */
+.nb .n-li.n-open .n-ln, .nb .n-li.n-open .n-lw { white-space: normal; overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 599px) {
+  .nb .n-lr { min-height: 44px; }
+  .nb .n-list .n-tick { width: 44px; padding-left: 13px; }
+  .nb .n-lc { padding-left: 76px; }
+  .nb .n-list .n-leave { margin-left: 44px; }
+}
+/* Where a line is as high as a finger needs anyway, the name gets all of its width */
+@media (max-width: 599px) {
+  .nb .n-lh { grid-template-columns: 24px minmax(0, 1fr) 16px; grid-template-rows: auto auto; align-content: center; row-gap: 1px; }
+  .nb .n-lh > .n-g, .nb .n-lh > .n-chev, .nb .n-lh > .n-tck { grid-row: 1 / 3; }
+  .nb .n-lh > .n-ln { grid-area: 1 / 2; }
+  .nb .n-lh > .n-lw { grid-area: 2 / 2; font-size: 12px; }
+  .nb .n-lh > .n-chev, .nb .n-lh > .n-tck { grid-column: 3; }
+  .nb .n-head .n-view { order: 1; }
+  .nb .n-head .n-lead { order: 2; flex-basis: 100%; }
+}
+
 /* Selecting several */
 .nb .n-tck { width: 24px; height: 24px; flex: none; border-radius: 12px; border: 2px solid var(--mute); display: flex; align-items: center; justify-content: center; color: transparent; }
 .nb [aria-checked=true] > .n-tck, .nb [aria-checked=true] .n-hit > .n-tck { border-color: var(--btn); background: var(--btn); color: #fff; }
@@ -337,6 +399,8 @@
   .nb .n-offerb { padding-left: 12px; margin-left: 0; }
   .nb .n-line.n-tiled + .n-line.n-tiled::before { left: 64px; }
   .nb .n-tick { width: 44px; padding-left: 12px; }
+  .nb .n-head { column-gap: 8px; }
+  .nb .n-view button { padding: 0 7px; gap: 5px; }
   .nb .n-pre > .n-hit { padding-right: 12px; }
   .nb .n-acc + .n-acc::before { left: 98px; }
   .nb .n-leave { margin-left: 44px; margin-right: 12px; }

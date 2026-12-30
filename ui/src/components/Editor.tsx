@@ -1,6 +1,7 @@
 // One accessory, opened in its place in the list. What is asked most often
 // comes first; what is set once at most waits under "More settings".
 // Every change counts at once and is saved with the page.
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 
 import type { BridgeHome } from '../../../src/bridge/home.js';
@@ -30,6 +31,8 @@ interface Props {
   was: Thing | undefined;
   broken: ReadonlyMap<string, Broken>;
   more: boolean;
+  /** What is to be said of the thing first, where the line it opened from is too short for it. */
+  about?: ComponentChildren;
   onMore: (open: boolean) => void;
   onEdit: (edit: Edit) => void;
   onSplit: (split: boolean) => void;
@@ -38,7 +41,7 @@ interface Props {
 const refId = (ref: { dev: string; ep: number } | undefined) => (ref ? `${ref.dev}/${ref.ep}` : '');
 const kelvin = (mired: number) => Math.round(1e6 / mired / 100) * 100;
 
-export function Editor({ t, id, thing, block, things, devices, home, settings, was, broken, more, onMore, onEdit, onSplit }: Props) {
+export function Editor({ t, id, thing, block, things, devices, home, settings, was, broken, more, about, onMore, onEdit, onSplit }: Props) {
   const plain = plainOf(settings, devices, thing.id) ?? thing;
   const [draft, setDraft] = useState<string>();
   const [warm, setWarm] = useState<string>();
@@ -112,7 +115,8 @@ export function Editor({ t, id, thing, block, things, devices, home, settings, w
 
   return (
     <div class="n-ed" id={id} role="group" aria-label={thing.name}>
-      {key > 0 && (
+      {about && <div class="n-about">{about}</div>}
+      {!about && key > 0 && (
         <div class="n-edh">
           {thing.name}
           <small>{t.keyNumber(key)}</small>

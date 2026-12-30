@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ReadingKind, Thing } from '../../src/model/things';
+import { thingsOf, type ReadingKind, type Thing } from '../../src/model/things';
 import type { Now } from '../src/logic/now';
-import { kindOf, sayOf } from '../src/logic/say';
+import { kindOf, notesOf, sayOf, whereOf } from '../src/logic/say';
+import { setSplit } from '../src/logic/edit';
+import { blocksOf } from '../src/logic/view';
 import { stringsFor } from '../src/strings';
+import { CLIMATE, LAMP, WALL, devices } from './home';
 
 const en = stringsFor('en');
 const zh = stringsFor('zh-TW');
@@ -88,9 +91,10 @@ describe('sayOf', () => {
       lit: false,
       unknown: true,
       text: 'Not heard from for 4 days',
+      brief: 'Silent for 4 days',
       bad: true,
     });
-    expect(say({ why: 'silent', seen: AT - 4 * 86_400_000 }, { type: 'sensor' }, zh).text).toBe('已經 4 天沒有消息');
+    expect(say({ why: 'silent', seen: AT - 4 * 86_400_000 }, { type: 'sensor' }, zh)).toMatchObject({ text: '已經 4 天沒有消息', brief: '4 天沒消息' });
     expect(say({ why: 'unheard' })).toEqual({ lit: false, unknown: true, text: 'Not heard yet', bad: false });
   });
 
@@ -108,5 +112,30 @@ describe('sayOf', () => {
     expect(say({ battery: 20, why: 'silent', seen: AT - 4 * 86_400_000 }, sensor).battery).toBe('Battery at 20%');
     expect(say({ battery: 21, readings: [{ kind: 'leak', value: 0 }] }, sensor).battery).toBeUndefined();
     expect(say({ battery: 5, on: true }).battery).toBeUndefined();
+  });
+});
+
+describe('what a line of the list leaves to what opens under it', () => {
+  const things = thingsOf(devices, {});
+  const blocks = blocksOf(devices, things, 'en');
+  const of = (id: string) => things.find((t) => t.id === id)!;
+  const blockOf = (ieee: string) => blocks.find((b) => b.device.ieee === ieee)!;
+
+  it('says which lamp a key switches, and which key a lamp', () => {
+    expect(notesOf(en, of(`${WALL}/1`), things)).toEqual([en.outKey('Ceiling lamp')]);
+    expect(notesOf(en, of(`${LAMP}/1`), things)).toEqual([en.switchedBy('Hall light')]);
+    expect(notesOf(en, of(`${WALL}/2`), things)).toEqual([]);
+  });
+
+  it('names the device and the key of what is one of several', () => {
+    expect(whereOf(en, blockOf(WALL), of(`${WALL}/2`))).toBe('Hall switch, key 2');
+    expect(whereOf(zh, blockOf(WALL), of(`${WALL}/2`))).toBe('Hall switch的第 2 鍵');
+  });
+
+  it('names only the device for a part that is no key, and nothing for what is its device', () => {
+    const split = thingsOf(devices, setSplit({ platform: 'NamiBridge32' }, CLIMATE, true));
+    const block = blocksOf(devices, split, 'en').find((b) => b.device.ieee === CLIMATE)!;
+    expect(split.filter((t) => t.device === CLIMATE).map((t) => whereOf(en, block, t))).toEqual(['Climate', 'Climate']);
+    expect(whereOf(en, blockOf(LAMP), of(`${LAMP}/1`))).toBeUndefined();
   });
 });

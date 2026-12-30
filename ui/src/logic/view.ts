@@ -9,6 +9,11 @@ export type Filter = 'all' | ThingType | 'out';
 
 export const FILTERS: readonly Filter[] = ['all', 'light', 'switch', 'outlet', 'fan', 'curtain', 'sensor', 'buttons', 'out'];
 
+/** The two ways the accessories are laid out: a card per device, or a line per accessory. */
+export type View = 'cards' | 'list';
+
+export const VIEWS: readonly View[] = ['cards', 'list'];
+
 export interface Block {
   device: WireDevice;
   /** The device's name, as the bridge would show it. */
@@ -114,15 +119,26 @@ export function namesOnBridge(devices: WireDevice[], settings: Pick<Settings, 'd
   return new Map(thingsOf(devices, { devices: settings.devices }).map((thing) => [thing.id, thing.name]));
 }
 
-/** Roughly how tall a block is, in rows, to share blocks out evenly. */
-const weight = (block: Block) => (block.keys.length > 0 ? 2.5 : 0) + block.rows.length || 1;
+/** Roughly how tall a block is as a card, in rows, to share blocks out evenly. */
+const cardWeight = (block: Block) => (block.keys.length > 0 ? 2.5 : 0) + block.rows.length || 1;
+
+/**
+ * How tall a block is in the list, in lines: one for each accessory and a
+ * lower one for the name of a device that has several, or one for a device
+ * that is no accessory.
+ */
+export function linesIn(block: Block): number {
+  const count = thingsIn(block).length;
+  return count > 1 ? count + 0.6 : 1;
+}
 
 /**
  * Blocks in `count` columns of about the same height, read down the first
  * column and then down the next. Only the blocks decide, never what is open,
- * so nothing changes its column while somebody works on it.
+ * so nothing changes its column while somebody works on it. `weight`: how
+ * tall a block is; a device is never spread over two columns.
  */
-export function columnsOf(blocks: Block[], count: number): Block[][] {
+export function columnsOf(blocks: Block[], count: number, weight: (block: Block) => number = cardWeight): Block[][] {
   if (count <= 1 || blocks.length <= 1) {
     return [blocks];
   }
@@ -144,6 +160,17 @@ export function columnsOf(blocks: Block[], count: number): Block[][] {
   }
   columns.push(column);
   return columns;
+}
+
+/**
+ * What a search found a thing by, where the line it is on doesn't show it: the
+ * first of `more` with a word of the query that nothing in `shown` has. So
+ * that nobody wonders why a line is still there.
+ */
+export function foundBy(query: string, shown: string[], more: string[]): string | undefined {
+  const seen = fold(shown.join('\n'));
+  const words = fold(query).split(/\s+/).filter((word) => word && !seen.includes(word));
+  return words.length === 0 ? undefined : more.find((text) => words.some((word) => fold(text).includes(word)));
 }
 
 /** Which key of its device a thing is, counted from 1 as on the wall; 0 if none. */

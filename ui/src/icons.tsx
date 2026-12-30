@@ -39,6 +39,12 @@ const paths = {
       <path d="M9.5 12V8.75c0-.7.55-1.25 1.25-1.25h2.5c.7 0 1.25.55 1.25 1.25V12z" fill="currentColor" />
     </>
   ),
+  battery: (
+    <>
+      <rect x="2.5" y="7" width="16" height="10" rx="2.5" />
+      <path d="M21.5 10.5v3M6.5 10.75v2.5" />
+    </>
+  ),
   outlet: (
     <>
       <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
@@ -103,6 +109,15 @@ const paths = {
       <path d="M8.5 9.5V6M15.5 9.5V6M8.5 14v.01M12 14v.01" />
     </>
   ),
+  cards: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.75" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.75" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.75" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.75" />
+    </>
+  ),
+  list: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5v.01M4.5 12v.01M4.5 17.5v.01" />,
   chevron: <path d="M6 9l6 6 6-6" />,
   search: (
     <>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deviceName, thingsOf } from '../../src/model/things';
 import { hostOf } from '../src/logic/host';
-import { agoOf, blocksOf, columnsOf, countsOf, found, foundDevice, isClimate, keyNumber, namesOnBridge, passes, thingsIn } from '../src/logic/view';
+import { agoOf, blocksOf, columnsOf, countsOf, found, foundBy, foundDevice, isClimate, keyNumber, linesIn, namesOnBridge, passes, thingsIn } from '../src/logic/view';
 import { stringsFor } from '../src/strings';
 import type { WireDevice } from '../../src/model/wire';
 import { CLIMATE, WALL, devices, plain } from './home';
@@ -120,6 +120,46 @@ describe('columnsOf', () => {
     expect(columns.flat()).toEqual(many);
     expect(Math.abs(columns[0].length - columns[1].length)).toBeLessThanOrEqual(1);
     expect(columnsOf(many, 3).flat()).toEqual(many);
+  });
+
+  it('goes by lines where they are a list, and keeps the keys of a switch together', () => {
+    expect(many.map((b) => [b.name, linesIn(b)])).toEqual([
+      ['Climate', 1],
+      ['Desk lamp', 1],
+      ['Hall motion', 1],
+      ['Hall switch', 2.6],
+      ['Plug', 1],
+    ]);
+    const repeater: WireDevice = { ieee: 'FADEC0DE000000F1', name: 'Repeater', eps: [{ id: 1, in: [0, 3], out: [25] }] };
+    expect(linesIn(blocksOf([repeater], [], 'en')[0])).toBe(1);
+    const columns = columnsOf(many, 2, linesIn);
+    expect(columns.map((column) => column.map((b) => b.name))).toEqual([
+      ['Climate', 'Desk lamp', 'Hall motion'],
+      ['Hall switch', 'Plug'],
+    ]);
+    // whatever the weight, nothing is left out and nothing changes its place
+    expect(columnsOf(many, 2, (b) => (b.name === 'Climate' ? 9 : 1)).map((column) => column.map((b) => b.name))).toEqual([['Climate'], ['Desk lamp', 'Hall motion', 'Hall switch', 'Plug']]);
+  });
+});
+
+describe('foundBy', () => {
+  const shown = ['Kitchen floor leak', 'Sensor for water leak'];
+  const more = ['On the bridge: Sink leak sensor', 'TS0207'];
+
+  it('is nothing when what the line shows was what was looked for', () => {
+    expect(foundBy('kitchen', shown, more)).toBeUndefined();
+    expect(foundBy('LEAK  floor', shown, more)).toBeUndefined();
+    expect(foundBy('', shown, more)).toBeUndefined();
+  });
+
+  it('is what else was found by, so that the line can say why it is here', () => {
+    expect(foundBy('sink', shown, more)).toBe('On the bridge: Sink leak sensor');
+    expect(foundBy('kitchen ts0207', shown, more)).toBe('TS0207');
+    expect(foundBy('ｔｓ０２０７', shown, more)).toBe('TS0207');
+  });
+
+  it('is nothing where nothing here has the word', () => {
+    expect(foundBy('garage', shown, more)).toBeUndefined();
   });
 });
 

@@ -21,6 +21,8 @@ export interface FakeOptions {
   fast: boolean;
   /** A Homebridge UI that can't tell which accessories there are. */
   oldUi?: boolean;
+  /** Nothing switches by itself: for pictures that are to be compared. */
+  still?: boolean;
 }
 
 // --- devices -----------------------------------------------------------------
@@ -329,6 +331,27 @@ function world(scenario: Scenario, zh: boolean): World {
         { id: `${one('TS0004')}/1`, show: 'light', name: w('Pendants', '吊燈') },
         { id: `${one('ZBMINI')}/1`, hide: true },
       );
+      // Upstairs as in a home that has been lived in for a while: a good part of the keys was
+      // given another name for the Home app, and a quarter was never meant to be in it.
+      const renamed: [string, string][] = [
+        ['Night light', '夜燈'],
+        ['Mirror light', '鏡前燈'],
+        ['Desk lamp', '書桌燈'],
+        ['Corner lamp', '角落立燈'],
+        ['Reading corner', '閱讀角落的燈'],
+        ['Shelf lights', '層板燈'],
+      ];
+      up.devices
+        .filter((device) => /^TS000[2-4]$/.test(device.model ?? ''))
+        .flatMap((device) => device.eps.map((ep) => `${device.ieee}/${ep.id}`))
+        .forEach((id, index) => {
+          if (index % 4 === 1) {
+            settings.accessories!.push({ id, hide: true });
+          } else if (index % 3 === 0) {
+            const [en, zh] = renamed[(index / 3) % renamed.length];
+            settings.accessories!.push({ id, show: 'light', name: w(en, zh) });
+          }
+        });
       return { settings, bridges: [{ bridge: down, heardAfter: 500 }, { bridge: up, heardAfter: 900 }] };
     }
     case 'offline': {
@@ -436,7 +459,7 @@ export function fakeApi(options: FakeOptions): FakeApi {
       return { ok: false, error: 'no_answer' };
     }
     const devices: WireDevice[] = [];
-    if (Date.now() - switched > LIFE_MS) {
+    if (!options.still && Date.now() - switched > LIFE_MS) {
       switched = Date.now();
       // but nothing that doesn't answer, and no key a lamp without power hangs on
       const fixed = new Set(there.devices.filter((d) => d.power).map((d) => `${d.fed?.dev}/${d.fed?.ep}`));

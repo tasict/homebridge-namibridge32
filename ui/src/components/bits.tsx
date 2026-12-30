@@ -30,11 +30,13 @@ export function Segments<T extends string>({
   value,
   options,
   onChange,
+  cls,
 }: {
   label: string;
   value: T;
-  options: { value: T; text: string }[];
+  options: { value: T; text: string; icon?: IconName }[];
   onChange: (value: T) => void;
+  cls?: string;
 }) {
   const step = (event: KeyboardEvent, index: number) => {
     const by = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
@@ -48,7 +50,7 @@ export function Segments<T extends string>({
     buttons?.[options.indexOf(next)]?.focus();
   };
   return (
-    <div class="n-seg" role="radiogroup" aria-label={label}>
+    <div class={cls ? `n-seg ${cls}` : 'n-seg'} role="radiogroup" aria-label={label}>
       {options.map((option, index) => (
         <button
           key={option.value}
@@ -59,6 +61,7 @@ export function Segments<T extends string>({
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => step(event, index)}
         >
+          {option.icon && <Icon name={option.icon} size={18} />}
           {option.text}
         </button>
       ))}

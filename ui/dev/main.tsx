@@ -3,6 +3,7 @@
 import { render } from 'preact';
 
 import { App } from '../src/app.js';
+import { keepView } from '../src/prefs.js';
 import '../src/style.css';
 import { fakeApi, SCENARIOS, type FakeApi, type Scenario } from './fake.js';
 
@@ -23,8 +24,13 @@ const api = fakeApi({
   language: params.get('lang') ?? 'zh-TW',
   fast: params.get('fast') === '1',
   oldUi: params.get('old') === '1',
+  still: params.get('still') === '1',
 });
 window.fake = api;
+const view = params.get('view');
+if (view === 'cards' || view === 'list') {
+  keepView(view);
+}
 
 // As the Homebridge UI does it: the frame is as tall as what is in it.
 new ResizeObserver(() => parent.postMessage({ nb32Height: document.body.scrollHeight }, '*')).observe(document.body);
