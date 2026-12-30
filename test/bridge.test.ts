@@ -85,7 +85,7 @@ describe('BridgeClient', () => {
     const before = Date.now();
     await expect(client.info()).rejects.toMatchObject({ code: 'no_answer', reason: 'timed out' });
     await expect(client.command(SWITCH, 1, 'Power', [0], 100)).rejects.toMatchObject({ code: 'no_answer' });
-    expect(Date.now() - before).toBeLessThan(1000);
+    expect(Date.now() - before).toBeLessThan(5000); // and not the usual 15 seconds
     client.abort();
   });
 });

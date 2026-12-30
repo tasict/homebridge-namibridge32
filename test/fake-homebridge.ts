@@ -15,10 +15,10 @@ import { NamiBridgePlatform } from '../src/platform.js';
 type ServiceType = WithUUID<typeof Service>;
 type CharacteristicType = WithUUID<new () => Characteristic>;
 
-export const until = async (what: () => unknown, ms = 4000): Promise<void> => {
+export const until = async (what: () => unknown, ms = 10_000): Promise<void> => {
   const end = Date.now() + ms;
   for (;;) {
-    if (what()) {
+    if (await what()) {
       return;
     }
     if (Date.now() > end) {

@@ -32,10 +32,11 @@ describe.concurrent('BridgeWatch', () => {
     await until(() => heard.lists.length === 1);
     expect(heard.lists[0]).toMatchObject({ all: true });
     await until(() => b.polls.length === 2);
-    const before = Date.now();
     b.set(LAMP, 1, { Power: 0 });
     await until(() => heard.lists.length === 2);
-    expect(Date.now() - before).toBeLessThan(300);
+    // told by the request that was waiting, not by one that came later
+    expect(b.polls.length).toBeLessThanOrEqual(3);
+    expect(b.polls[1].wait).toBe(25);
     expect(heard.lists[1]).toEqual({ devices: [LAMP], all: false });
     b.press(REMOTE, 1, 'single');
     await until(() => heard.presses.length === 1);
@@ -46,8 +47,8 @@ describe.concurrent('BridgeWatch', () => {
     const b = await bridge(onTestFinished);
     const { heard } = watch(onTestFinished, { hosts: [b.host] });
     await until(() => heard.lists.length >= 3);
-    const gaps = b.polls.slice(1).map((p, i) => p.at - b.polls[i].at);
-    expect(Math.min(...gaps)).toBeGreaterThan(900);
+    // over all of them: one that arrives late shortens the gap to the next
+    expect(b.polls.at(-1)!.at - b.polls[0].at).toBeGreaterThan((b.polls.length - 1) * 1000 - 400);
     b.press(REMOTE, 2, 'double');
     await until(() => heard.presses.length === 1);
     expect(heard.presses).toEqual([{ dev: REMOTE, ep: 2, press: 'double' }]);
