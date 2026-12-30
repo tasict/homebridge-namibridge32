@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An accessory that is renamed says its new name in all places. Its details
+  kept the old one.
+
 ## 0.1.2
 
 ### Added

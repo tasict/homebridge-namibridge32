@@ -174,7 +174,8 @@ export class ThingAccessory {
     const device = this.source.device(this.thing.device);
     this.accessory
       .getService(S.AccessoryInformation)
-      ?.setCharacteristic(C.Manufacturer, device?.manuf || 'NamiBridge32')
+      ?.setCharacteristic(C.Name, this.thing.name)
+      .setCharacteristic(C.Manufacturer, device?.manuf || 'NamiBridge32')
       .setCharacteristic(C.Model, device?.model || this.thing.type)
       .setCharacteristic(C.SerialNumber, this.thing.id)
       .setCharacteristic(C.FirmwareRevision, version);

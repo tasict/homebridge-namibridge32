@@ -253,6 +253,8 @@ describe('changes', () => {
     bridge.change(LAMP, { name: 'Reading lamp' });
     await until(() => home.names()[0] === 'Reading lamp');
     expect([...home.accessories.keys()]).toEqual([uuid]);
+    expect(home.shown('Reading lamp', S.Lightbulb, C.Name)).toBe('Reading lamp');
+    expect(home.shown('Reading lamp', S.AccessoryInformation, C.Name)).toBe('Reading lamp');
   });
 
   it('lets a lamp and its key be one light', async () => {
