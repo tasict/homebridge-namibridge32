@@ -7,7 +7,7 @@
 //   either side and never shrinks by accident, since a service that is gone
 //   for a moment loses its automations: a bridge that just started doesn't
 //   know a sensor's readings yet, and asking a device anew empties it.
-import { isKnown, type Ref } from '../model/things.js';
+import { isAlarm, isKnown, type Ref } from '../model/things.js';
 import type { WireDevice, WireEndpoint } from '../model/wire.js';
 
 /** A device that was removed at the bridge stays this long, for it may come back. */
@@ -16,6 +16,9 @@ export const GONE_MS = 7 * 24 * 3600 * 1000;
 const SILENT_S = 26 * 3600;
 /** The radio takes half a minute to start. Until then nothing is wrong. */
 const STARTING_MS = 120_000;
+
+/** Why nobody can say how a device is: the bridge, no answer, or a battery sensor that has been silent for long. */
+export type Away = 'bridge' | 'failed' | 'silent';
 
 export interface HomeSnapshot {
   id: string;
@@ -163,21 +166,31 @@ export class BridgeHome {
     return any;
   }
 
-  reachable(dev: string, now = Date.now()): boolean {
+  away(dev: string, now = Date.now()): Away | undefined {
     const device = this.live.get(dev);
     if (!this.online || !device || (this.notUpSince && now - this.notUpSince > STARTING_MS)) {
-      return false;
+      return 'bridge';
     }
     if (device.failed && !device.power) {
-      return false; // one that a wall switch cut off isn't at fault
+      return 'failed'; // one that a wall switch cut off isn't at fault
     }
-    return !(device.sleepy && device.seen && now / 1000 - device.seen > SILENT_S);
+    return device.sleepy && device.seen && now / 1000 - device.seen > SILENT_S ? 'silent' : undefined;
+  }
+
+  reachable(dev: string, now = Date.now()): boolean {
+    return !this.away(dev, now);
   }
 
   value({ dev, ep }: Ref, attr: string): number | undefined {
     const device = this.live.get(dev);
-    const value = device?.held?.[attr] ?? device?.eps.find((e) => e.id === ep)?.values?.[attr];
+    const endpoint = device?.eps.find((e) => e.id === ep);
+    const value = device?.held?.[attr] ?? endpoint?.values?.[attr];
     if (attr === 'Power' && device?.power) {
+      return 0;
+    }
+    if (value === undefined && device?.seen && device.ready !== false && endpoint && isAlarm(device, endpoint, attr)) {
+      // Some leak sensors tell of their battery and of water, never of the lack
+      // of it. The bridge hears from this one, so there is nothing to tell.
       return 0;
     }
     return typeof value === 'number' ? value : undefined;

@@ -128,6 +128,14 @@ const sends = (ep: WireEndpoint, cluster: number) => !!ep.out?.includes(cluster)
 /** Endpoint 242 and its like belong to the radio, not to a person. */
 const real = (ep: WireEndpoint) => ep.id <= 240;
 
+/** What people are warned of. Such a sensor may say nothing at all until it happens. */
+const ALARMS = new Set(['Water', 'Fire', 'CO']);
+
+/** Whether `attr` is the alarm that a sensor is there for. */
+export function isAlarm(device: WireDevice, ep: WireEndpoint, attr: string): boolean {
+  return ALARMS.has(attr) && device.zone !== undefined && ZONES[device.zone] === attr && serves(ep, ALARM);
+}
+
 /** Whether the bridge knows enough of a device to say what it is. */
 export function isKnown(device: WireDevice): boolean {
   const beingAsked = device.ready === false && !!device.step && !device.asleep;

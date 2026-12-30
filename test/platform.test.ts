@@ -11,6 +11,8 @@ import {
   FakeBridge,
   LAMP,
   lamp,
+  LEAK,
+  leak,
   RADAR,
   radar,
   REMOTE,
@@ -159,6 +161,22 @@ describe('a start', () => {
     home.accessories.clear(); // moved here from another plugin: not even in the cache
     again();
     expect([...home.accessories.keys()].sort()).toEqual(uuids);
+  });
+
+  it('takes a leak sensor that tells only of its battery for dry, as long as it is heard', async () => {
+    const quiet = (more: object) => ({ ...leak(), zone: 42, battery: 100, eps: [{ ...leak().eps[0], values: { BatteryPercentage: 100 } }], ...more });
+    await begin({}, [quiet({})]);
+    const shown = () => home.read('Sink', S.LeakSensor, C.LeakDetected);
+    await until(async () => (await shown()) === 0);
+    bridge.set(LEAK, 1, { Water: 1 });
+    await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 1);
+    // silent for four days, or not set up to the end: then nobody knows
+    bridge.put(quiet({ seen: Math.floor(Date.now() / 1000) - 4 * 86400 }));
+    await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 'No Response');
+    bridge.put(quiet({}));
+    await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 0);
+    bridge.put(quiet({ ready: false }));
+    await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 'No Response');
   });
 
   it('waits a moment for the first answer instead of saying No Response', async () => {
