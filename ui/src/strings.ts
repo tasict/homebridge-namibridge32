@@ -166,7 +166,7 @@ const en = {
     part: (n: number) => `${n}% open`,
     failed: 'Not responding',
     silent: (span: string) => `Not heard from for ${span}`,
-    silentBrief: (span: string) => `Silent for ${span}`,
+    silentBrief: (span: string) => `Silent ${span}`,
     unheard: 'Not heard yet',
     battery: (n: number) => `Battery at ${n}%`,
     is: {

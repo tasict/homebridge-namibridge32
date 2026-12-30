@@ -81,12 +81,13 @@ export function kindOf(t: Strings, thing: Thing): string {
 
 const number = (t: Strings, value: number, digits = 1) => value.toLocaleString(t.lang, { maximumFractionDigits: digits });
 
-function readingText(t: Strings, { kind, value }: ReadingNow & { value: number }): string {
+/** `brief`: without the decimals nobody misses. */
+function readingText(t: Strings, { kind, value }: ReadingNow & { value: number }, brief = false): string {
   switch (kind) {
     case 'temperature':
       return `${number(t, value)}\u00a0°C`;
     case 'humidity':
-      return `${number(t, value)}%`;
+      return `${number(t, value, brief ? 0 : 1)}%`;
     case 'co2':
       return `${number(t, value, 0)}\u00a0ppm`;
     case 'light':
@@ -126,7 +127,11 @@ export function sayOf(t: Strings, thing: Thing, now: Now, at: number): Said {
     said.text = now.open >= 100 ? t.now.open : now.open <= 0 ? t.now.closed : t.now.part(now.open);
   } else if (now.readings) {
     const told = now.readings.filter((reading): reading is ReadingNow & { value: number } => reading.value !== undefined);
-    said.text = told.map((reading) => (reading.name ? `${reading.name} ` : '') + readingText(t, reading)).join(t.sep);
+    const all = (brief: boolean) => told.map((reading) => (reading.name ? `${reading.name} ` : '') + readingText(t, reading, brief)).join(t.sep);
+    said.text = all(false);
+    if (told.length > 1 && all(true) !== said.text) {
+      said.brief = all(true);
+    }
     said.bad = told.some((reading) => ALARMS.has(reading.kind) && reading.value !== 0);
   }
   return said;

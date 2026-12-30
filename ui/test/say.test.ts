@@ -85,13 +85,22 @@ describe('sayOf', () => {
     expect(say({ readings: [{ kind: 'contact', value: 1 }] }, { type: 'sensor' }).bad).toBe(false);
   });
 
+  it('leaves out decimals where several readings have to share a line', () => {
+    const both: Now['readings'] = [
+      { kind: 'temperature', value: 21.6 },
+      { kind: 'humidity', value: 70.5 },
+    ];
+    expect(say({ readings: both }, { type: 'sensor' })).toMatchObject({ text: '21.6\u00a0°C, 70.5%', brief: '21.6\u00a0°C, 71%' });
+    expect(say({ readings: [both[1]] }, { type: 'sensor' }).brief).toBeUndefined();
+  });
+
   it('is unknown, and never off, where nobody knows', () => {
     expect(say({ why: 'failed' })).toEqual({ lit: false, unknown: true, text: 'Not responding', bad: true });
     expect(say({ why: 'silent', seen: AT - 4 * 86_400_000 }, { type: 'sensor' })).toEqual({
       lit: false,
       unknown: true,
       text: 'Not heard from for 4 days',
-      brief: 'Silent for 4 days',
+      brief: 'Silent 4 days',
       bad: true,
     });
     expect(say({ why: 'silent', seen: AT - 4 * 86_400_000 }, { type: 'sensor' }, zh)).toMatchObject({ text: '已經 4 天沒有消息', brief: '4 天沒消息' });
