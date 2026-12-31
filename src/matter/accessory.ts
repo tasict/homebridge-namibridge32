@@ -62,9 +62,23 @@ export function label(text: string, bytes = LABEL_BYTES): string {
 /** Lux as Matter counts it: 10000 · log10(lux) + 1, and 0 for less than it can tell. */
 const illuminance = (lux: number) => (lux < 1 ? 0 : clamp(Math.round(10_000 * Math.log10(lux) + 1), 1, 0xfffe));
 
+function shapeOf({ deviceType, clusters, handlers, parts = [] }: MatterThing['accessory']): string {
+  const of = (one: { deviceType: DeviceType; clusters?: object; handlers?: object }) => [
+    one.deviceType.name,
+    Object.entries(one.clusters ?? {}).map(([name, attributes]) => [name, Object.keys(attributes)]),
+    Object.entries(one.handlers ?? {}).map(([name, commands]) => [name, Object.keys(commands)]),
+  ];
+  return JSON.stringify([of({ deviceType, clusters, handlers }), parts.map((part) => [part.id, of(part)])]);
+}
+
 export class MatterThing {
   /** As it is registered. */
   readonly accessory: MatterAccessory<AccessoryContext>;
+  /**
+   * What must not change while Homebridge runs, or it is another accessory to a
+   * home app. Taken at once, since Homebridge writes into what it is given.
+   */
+  readonly shape: string;
   private readonly orders: Orders;
   private readonly dusk: Dusk;
   private readonly faces = new Map<string | undefined, Face>();
@@ -85,7 +99,7 @@ export class MatterThing {
     uuid: string,
     readonly thing: Thing,
     readonly bridge: string,
-    private readonly source: Source,
+    readonly source: Source,
     version: string,
     private readonly debug: (what: string) => void,
   ) {
@@ -132,17 +146,7 @@ export class MatterThing {
           }
         : {}),
     };
-  }
-
-  /** What must not change while Homebridge runs, or it is another accessory to a home app. */
-  get shape(): string {
-    const { deviceType, clusters, handlers, parts = [] } = this.accessory;
-    const of = (one: { deviceType: DeviceType; clusters?: object; handlers?: object }) => [
-      one.deviceType.name,
-      Object.entries(one.clusters ?? {}).map(([name, attributes]) => [name, Object.keys(attributes)]),
-      Object.entries(one.handlers ?? {}).map(([name, commands]) => [name, Object.keys(commands)]),
-    ];
-    return JSON.stringify([of({ deviceType, clusters, handlers }), parts.map((part) => [part.id, of(part)])]);
+    this.shape = shapeOf(this.accessory);
   }
 
   /** Once it is registered. Waits for the bridge, or every start would show No Response for a moment. */

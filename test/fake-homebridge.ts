@@ -93,6 +93,8 @@ export class FakeMatter {
         this.accessories.set(one.UUID, one);
         this.story.push(`register ${one.displayName}`);
         this.state.set(one.UUID, { ...structuredClone(one.clusters as Clusters), ...this.state.get(one.UUID), bridgedDeviceBasicInformation: { reachable: true } });
+        // Homebridge goes on writing into what it was given
+        Object.assign(one.clusters as Clusters, { bridgedDeviceBasicInformation: { reachable: true } });
         for (const part of one.parts ?? []) {
           const key = `${one.UUID}/${part.id}`;
           this.state.set(key, { ...structuredClone(part.clusters as Clusters), ...this.state.get(key) });

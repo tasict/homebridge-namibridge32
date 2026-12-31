@@ -26,10 +26,8 @@ export interface MatterWish {
 }
 
 export interface MatterPlan {
-  /** What is to be over Matter. */
+  /** What is to be over Matter. All others go, and their rooms with them. */
   wanted: MatterWish[];
-  /** Whether one that isn't wanted may go, and not only stay silent. */
-  mayGo: (context: AccessoryContext) => boolean;
   /** These are over Matter now, for certain. */
   arrived: (things: Thing[]) => void;
 }
@@ -120,14 +118,14 @@ export class MatterSide {
 
   private async work(): Promise<void> {
     while (this.plan && !this.over) {
-      const { wanted, mayGo, arrived } = this.plan;
+      const { wanted, arrived } = this.plan;
       this.plan = undefined;
       try {
         const there = await this.bring(wanted);
         if (there.length) {
           arrived(there);
         }
-        await this.dismiss(new Set(wanted.map(({ thing }) => this.uuidOf(thing))), mayGo);
+        await this.dismiss(new Set(wanted.map(({ thing }) => this.uuidOf(thing))));
       } catch (error) {
         this.log.error('The accessories could not be brought over Matter:', error);
       }
@@ -141,7 +139,7 @@ export class MatterSide {
     for (const { thing, bridge, source } of wanted) {
       const uuid = this.uuidOf(thing);
       const before = this.things.get(uuid);
-      if (before && before.bridge === bridge && JSON.stringify(before.thing) === JSON.stringify(thing)) {
+      if (before && before.bridge === bridge && JSON.stringify(before.thing) === JSON.stringify(thing) && before.source === source) {
         there.push(thing);
         continue;
       }
@@ -237,19 +235,8 @@ export class MatterSide {
     now.start();
   }
 
-  private async dismiss(wanted: Set<string>, mayGo: MatterPlan['mayGo']): Promise<void> {
-    const gone: Accessory[] = [];
-    for (const [uuid, accessory] of this.cached) {
-      if (wanted.has(uuid)) {
-        continue;
-      }
-      if (!accessory.context?.thing || mayGo(accessory.context)) {
-        gone.push(accessory);
-      } else if (!this.things.has(uuid)) {
-        // Homebridge would go on saying what it was at the last start
-        await this.matter.updateAccessoryState(uuid, 'bridgedDeviceBasicInformation', { reachable: false }).catch(() => undefined);
-      }
-    }
+  private async dismiss(wanted: Set<string>): Promise<void> {
+    const gone = [...this.cached.values()].filter(({ UUID }) => !wanted.has(UUID));
     if (gone.length === 0) {
       return;
     }

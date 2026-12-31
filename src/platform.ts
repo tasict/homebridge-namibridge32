@@ -409,18 +409,25 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
     if (!this.matter) {
       return;
     }
+    const known = this.matter.known();
     if (!this.readable) {
       // As they were, here too
-      const known = this.matter.known().map(({ thing, bridge }) => ({ thing, bridge, source: this.connections.get(bridge) ?? NOBODY }));
-      void this.matter.sync({ wanted: known, mayGo: () => false, arrived: () => undefined });
+      void this.matter.sync({
+        wanted: known.map(({ thing, bridge }) => ({ thing, bridge, source: this.connections.get(bridge) ?? NOBODY })),
+        arrived: () => undefined,
+      });
       return;
     }
     const inHomeKit = new Set([...wanted].filter(([uuid]) => !matter.has(uuid)).map(([, { thing }]) => thing.id));
     const uuids = new Map([...matter].map(([uuid, { thing }]) => [thing.id, uuid]));
+    // One that nobody can ask about now stays, without response
+    const waiting = known.filter(({ thing, bridge }) => !uuids.has(thing.id) && !inHomeKit.has(thing.id) && !this.mayGo(bridge));
     void this.matter.sync({
-      wanted: [...matter.values()].map(({ thing, connection }) => ({ thing, bridge: connection.setting.id, source: connection })),
-      mayGo: ({ thing, bridge }) => inHomeKit.has(thing.id) || this.mayGo(bridge),
-      arrived: (things) => this.leaveHomeKit(things.map((thing) => uuids.get(thing.id)!)),
+      wanted: [
+        ...[...matter.values()].map(({ thing, connection }) => ({ thing, bridge: connection.setting.id, source: connection })),
+        ...waiting.map(({ thing, bridge }) => ({ thing, bridge, source: NOBODY })),
+      ],
+      arrived: (things) => this.leaveHomeKit(things.flatMap((thing) => uuids.get(thing.id) ?? [])),
     });
   }
 

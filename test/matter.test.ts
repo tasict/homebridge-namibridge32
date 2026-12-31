@@ -289,7 +289,8 @@ describe('a start over Matter', () => {
     home.start({ matter: true, bridges: [{ id: 'A1B2' } as never] });
     await until(() => matter.shown('Hall', 'onOff') === 'not reachable');
     expect(matter.names()).toEqual(['Hall', 'Sink']);
-    expect(matter.story).toEqual([]);
+    expect(matter.story).toEqual(['register Hall', 'register Sink']);
+    expect(await matter.command('Hall', 'onOff', 'off')).toBe('"Hall" doesn\'t answer.');
     expected = [expect.stringContaining('A bridge in the settings')];
   });
 });
