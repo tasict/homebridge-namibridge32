@@ -317,6 +317,19 @@ describe('between HomeKit and Matter', () => {
     expected = [expect.stringContaining('did not take "Curtain"')];
   });
 
+  it("doesn't ask again and again for one that was refused", async () => {
+    await inHomeKit([wallSwitch(), leak()]);
+    matter.refuses.add('Sink');
+    home.start(settings({ matter: true }));
+    await until(() => home.names().length === 1);
+    const { eps } = bridge.devices.get(SWITCH)!;
+    bridge.change(SWITCH, { eps: eps.map((ep) => (ep.id === 1 ? { ...ep, name: 'Corridor' } : ep)) });
+    await until(() => matter.names().includes('Corridor'));
+    await pause(50);
+    expect(home.names()).toEqual(['Sink']);
+    expected = [expect.stringContaining('did not take "Sink"')]; // once
+  });
+
   it.each([
     ['is off for the bridge', (m: FakeMatter) => (m.enabled = false), 'Matter is off for the bridge'],
     ['is too old', (m: FakeMatter) => (m.old = true), 'it needs Homebridge 2.5.1'],

@@ -53,6 +53,10 @@ export class MatterSide {
   private readonly things = new Map<string, MatterThing>();
   /** Those that will be different after the next start, by UUID: said once. */
   private readonly later = new Map<string, string>();
+  /** Those Homebridge didn't take, by UUID: not asked again until they are different. */
+  private readonly refused = new Map<string, string>();
+  /** Why registering failed the last time: said once. */
+  private failure: string | undefined;
   private plan: MatterPlan | undefined;
   private working: Promise<void> | undefined;
   private over = false;
@@ -86,6 +90,9 @@ export class MatterSide {
     this.plan = plan;
     this.working ??= this.work().finally(() => {
       this.working = undefined;
+      if (this.plan && !this.over) {
+        void this.sync(this.plan); // it came when the work was just over
+      }
     });
     return this.working;
   }
@@ -146,7 +153,11 @@ export class MatterSide {
         continue;
       }
       if (!before) {
-        fresh.push(one);
+        if (this.refused.get(uuid) === one.shape) {
+          one.stop();
+        } else {
+          fresh.push(one);
+        }
       } else {
         await this.replace(before, one);
         there.push(thing);
@@ -161,9 +172,11 @@ export class MatterSide {
       // One that fails is only written to the log by Homebridge
       if ((await this.matter.getAccessoryState(UUID, 'bridgedDeviceBasicInformation')) === undefined) {
         this.log.error(`Homebridge did not take "${one.thing.name}" for Matter. Its log says why.`);
+        this.refused.set(UUID, one.shape);
         one.stop();
         continue;
       }
+      this.refused.delete(UUID);
       added += this.cached.has(UUID) ? 0 : 1;
       this.cached.set(UUID, one.accessory);
       this.things.set(UUID, one);
@@ -184,10 +197,15 @@ export class MatterSide {
           PLATFORM_NAME,
           fresh.map((one) => one.accessory as MatterAccessory),
         );
+        this.failure = undefined;
         return true;
       } catch (error) {
         if (attempt >= ATTEMPTS) {
-          this.log.error('The accessories could not be registered for Matter:', error);
+          if (this.failure !== String(error)) {
+            this.failure = String(error);
+            this.log.error('The accessories could not be registered for Matter:', error);
+          }
+          fresh.forEach((one) => one.stop());
           return false;
         }
         this.log.debug(`Matter isn't ready yet (${error}).`);
