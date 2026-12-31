@@ -66,6 +66,13 @@ function shapeOf(device: WireDevice | undefined): string {
   );
 }
 
+/** What the alarms of a device said last, to see when one of them changes. */
+function alarmsOf(device: WireDevice | undefined): string {
+  return JSON.stringify(
+    device?.eps.map((ep) => Object.entries(ep.values ?? {}).filter(([attr]) => isAlarm(device, ep, attr))) ?? [],
+  );
+}
+
 export class BridgeHome {
   readonly live = new Map<string, WireDevice>();
   readonly remembered = new Map<string, WireDevice>();
@@ -100,10 +107,19 @@ export class BridgeHome {
     };
   }
 
-  /** Takes an answer in. `shape`: the accessories have to be looked at again. */
-  take(devices: WireDevice[], all: boolean, state: string, now = Date.now()): { changed: Set<string>; shape: boolean } {
+  /**
+   * Takes an answer in. `shape`: the accessories have to be looked at again.
+   * `alarm`: one began or ended, which is worth storing at once.
+   */
+  take(
+    devices: WireDevice[],
+    all: boolean,
+    state: string,
+    now = Date.now(),
+  ): { changed: Set<string>; shape: boolean; alarm: boolean } {
     const changed = new Set<string>();
     let shape = false;
+    let alarm = false;
 
     if (state !== this.state) {
       this.state = state;
@@ -144,9 +160,10 @@ export class BridgeHome {
       if (next) {
         this.remembered.set(device.ieee, next);
         shape ||= shapeOf(old) !== shapeOf(next);
+        alarm ||= alarmsOf(old) !== alarmsOf(next);
       }
     }
-    return { changed, shape };
+    return { changed, shape, alarm };
   }
 
   /** The devices accessories are made from; without those that are gone for good. */
@@ -191,7 +208,10 @@ export class BridgeHome {
     if (value === undefined && device?.seen && device.ready !== false && endpoint && isAlarm(device, endpoint, attr)) {
       // Some leak sensors tell of their battery and of water, never of the lack
       // of it. The bridge hears from this one, so there is nothing to tell.
-      return 0;
+      // Not so if the last we know of is an alarm: the bridge forgot it when
+      // its power was cut, and nobody knows whether it is over.
+      const before = this.remembered.get(dev)?.eps.find((e) => e.id === ep)?.values?.[attr];
+      return before ? undefined : 0;
     }
     return typeof value === 'number' ? value : undefined;
   }

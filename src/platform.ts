@@ -97,6 +97,22 @@ function bridgesOf(settings: Settings, log: Logging): { bridges: BridgeSetting[]
   return { bridges: [...bridges.values()], sure };
 }
 
+/**
+ * Whether what the settings say of accessories can be read. Somebody who edits
+ * config.json by hand soon forgets the brackets around a list.
+ */
+function listsAreFine(settings: Settings, log: Logging): boolean {
+  let fine = true;
+  for (const key of ['accessories', 'devices'] as const) {
+    const list: unknown = settings[key] ?? [];
+    if (!Array.isArray(list) || !list.every((one) => typeof one === 'object' && one !== null)) {
+      log.error(`"${key}" in the settings has to be a list: [{ … }, { … }]. Until it is, all accessories stay as they were.`);
+      fine = false;
+    }
+  }
+  return fine;
+}
+
 export class NamiBridgePlatform implements DynamicPlatformPlugin {
   private readonly settings: Settings;
   private readonly cached = new Map<string, Accessory>();
@@ -107,6 +123,8 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
   private minutes: NodeJS.Timeout | undefined;
   /** False when a mistake in the settings may be why an accessory isn't wanted. */
   private readonly sure: boolean;
+  /** False when nobody can tell from the settings what the accessories should be. */
+  private readonly readable: boolean;
   private storing: NodeJS.Timeout | undefined;
 
   constructor(
@@ -116,7 +134,8 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
   ) {
     this.settings = config as unknown as Settings;
     const { bridges, sure } = bridgesOf(this.settings, log);
-    this.sure = sure;
+    this.readable = listsAreFine(this.settings, log);
+    this.sure = sure && this.readable;
     for (const setting of bridges) {
       this.connections.set(setting.id, new Connection(setting, api.user.storagePath()));
     }
@@ -193,11 +212,13 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
       }
     });
     watch.on('devices', (devices, all, state) => {
-      const { changed, shape } = home.take(devices, all, state);
+      const { changed, shape, alarm } = home.take(devices, all, state);
       const first = !home.heard;
       connection.answered();
       if (shape) {
         this.sync();
+      }
+      if (shape || alarm) {
         this.store();
       }
       this.refresh(connection, first ? undefined : changed);
@@ -224,6 +245,9 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
 
   /** The things of all bridges; of a device on two of them, where it was heard last. */
   private wanted(): Map<string, { thing: Thing; connection: Connection }> {
+    if (!this.readable) {
+      return this.asTheyWere();
+    }
     const where = new Map<string, { connection: Connection; device: WireDevice }>();
     for (const connection of this.connections.values()) {
       for (const device of connection.home.devices()) {
@@ -254,6 +278,21 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
       }
     }
     return wanted;
+  }
+
+  /**
+   * The accessories there are, unchanged. Made by the defaults instead, a
+   * switch that is shown as a light would lose its service and automations.
+   */
+  private asTheyWere(): Map<string, { thing: Thing; connection: Connection }> {
+    const same = new Map<string, { thing: Thing; connection: Connection }>();
+    for (const [uuid, { context }] of this.cached) {
+      const connection = this.connections.get(context.bridge);
+      if (context.thing && connection) {
+        same.set(uuid, { thing: context.thing, connection });
+      }
+    }
+    return same;
   }
 
   private uuidOf(thing: Thing): string {

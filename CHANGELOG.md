@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A leak, smoke or carbon monoxide alarm ended by itself when the bridge lost
+  its power and the sensor then only told of its battery. Such a sensor shows
+  *No Response* now until it says how it is.
+- Homebridge stopped at its start when `accessories` or `devices` was no list,
+  as after a mistake made by hand. The log now says so, and all accessories
+  stay as they were.
+
 ## 0.1.3
 
 ### Fixed

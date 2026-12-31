@@ -170,6 +170,8 @@ describe('a start', () => {
     await until(async () => (await shown()) === 0);
     bridge.set(LEAK, 1, { Water: 1 });
     await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 1);
+    bridge.set(LEAK, 1, { Water: 0 });
+    await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 0);
     // silent for four days, or not set up to the end: then nobody knows
     bridge.put(quiet({ seen: Math.floor(Date.now() / 1000) - 4 * 86400 }));
     await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 'No Response');
@@ -177,6 +179,30 @@ describe('a start', () => {
     await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 0);
     bridge.put(quiet({ ready: false }));
     await until(() => home.shown('Sink', S.LeakSensor, C.LeakDetected) === 'No Response');
+  });
+
+  it("doesn't take a leak for over because the bridge forgot it", async () => {
+    const quiet = (battery: number) => ({ ...leak(), zone: 42, battery, eps: [{ ...leak().eps[0], values: { BatteryPercentage: battery } }] });
+    const shown = () => home.shown('Sink', S.LeakSensor, C.LeakDetected);
+    const again = await begin({}, [quiet(100)]);
+    bridge.set(LEAK, 1, { Water: 1 });
+    await until(() => shown() === 1);
+    // Kept at once: the same power cut may stop Homebridge, too
+    await until(() => readSnapshot(home.storage, 'A1B2')?.devices[0].eps[0].values?.Water === 1);
+
+    bridge.devices.set(LEAK, quiet(90));
+    bridge.restart();
+    await until(() => home.shown('Sink', S.Battery, C.BatteryLevel) === 90);
+    expect(shown()).toBe('No Response');
+    home.stop();
+    again();
+    await until(() => home.shown('Sink', S.Battery, C.BatteryLevel) === 90);
+    expect(await home.read('Sink', S.LeakSensor, C.LeakDetected)).toBe('No Response');
+
+    bridge.set(LEAK, 1, { Water: 1 });
+    await until(() => shown() === 1);
+    bridge.set(LEAK, 1, { Water: 0 });
+    await until(() => shown() === 0);
   });
 
   it('waits a moment for the first answer instead of saying No Response', async () => {
@@ -209,6 +235,24 @@ describe('a start', () => {
     home.stop();
     home.start({ bridges: [] });
     expect(home.unregistered).toHaveLength(12);
+  });
+
+  it.each([
+    ['accessories', { id: `${SWITCH}/1`, show: 'light' }],
+    ['accessories', [null]],
+    ['devices', 'none'],
+  ])('leaves all as it was when "%s" is no list', async (key, wrong) => {
+    await begin({ accessories: [{ id: `${SWITCH}/1`, show: 'light', name: 'Ceiling' }], devices: [{ id: CLIMATE, split: true }] });
+    const before = home.names().map((name) => [name, home.shape(name)]);
+    expect(before).toContainEqual(['Ceiling', 'Lightbulb{On}']);
+    home.stop();
+    home.start({ bridges: [{ id: 'A1B2', host: bridge.host }], [key]: wrong as never });
+    expect(await home.read('Ceiling', S.Lightbulb, C.On)).toBe(true);
+    bridge.set(SWITCH, 1, { Power: 0 });
+    await until(() => home.shown('Ceiling', S.Lightbulb, C.On) === false);
+    expect(home.names().map((name) => [name, home.shape(name)])).toEqual(before);
+    expect([home.registered, home.unregistered]).toEqual([[], []]);
+    expected = [expect.stringContaining(`"${key}" in the settings has to be a list`)];
   });
 
   it('gives an accessory the identity the settings want', async () => {
