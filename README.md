@@ -122,8 +122,8 @@ Apple Home. It is one switch in the settings of the plugin, for all of them.
 - An accessory leaves HomeKit only when Homebridge has it in Matter. If Matter
   isn't available, all of them stay in HomeKit and the log says why.
 - A sensor that measures **CO₂** stays in HomeKit, with its other readings.
-  Matter knows CO₂ as a number only and has nothing that warns of it. With
-  `split` its other readings can go.
+  This plugin doesn't bring CO₂ over Matter yet. With `split` its other
+  readings can go.
 - **Water leak, smoke and carbon monoxide sensors, fans and remotes** aren't on
   [Apple's list](https://support.apple.com/en-us/102135) of Matter accessories
   for Apple Home. Other home apps may show them.

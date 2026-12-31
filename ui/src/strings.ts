@@ -322,7 +322,7 @@ const en = {
     `After the restart the accessories are in HomeKit, as new ones.${own ? ' The Matter bridge stays in your home app with nothing on it: remove it there.' : ''}`,
   stays: (n: number) => `${many(n, 'accessory stays', 'accessories stay')} in HomeKit`,
   staysWhy:
-    'Matter has nothing that warns of carbon dioxide, so a sensor that measures it stays where it is, with its other readings. Home apps without HomeKit don’t show it. To move the other readings, turn on “Each reading an accessory of its own” in the sensor’s settings.',
+    'This plugin doesn’t bring carbon dioxide over Matter yet, so a sensor that measures it stays where it is, with its other readings. Home apps without HomeKit don’t show it. To move the other readings, turn on “Each reading an accessory of its own” in the sensor’s settings.',
   unlisted: (n: number) => `${many(n, 'accessory', 'accessories')} may not show up in Apple Home`,
   unlistedKind: {
     leak: 'water leak sensors',
@@ -668,7 +668,7 @@ const zh: Strings = {
   backAfter: (own) => `重新啟動之後，配件回到 HomeKit，是全新的配件。${own ? 'Matter 的橋接還留在智慧家庭 App 裡，上面沒有東西，請在那裡移除。' : ''}`,
   stays: (n) => `${n} 個配件留在 HomeKit`,
   staysWhy:
-    'Matter 沒有二氧化碳過高的警示，所以量二氧化碳的感測器整個留在原處，連同它其他的讀數。沒有 HomeKit 的智慧家庭 App 看不到它。想讓其他讀數過去，在那個感測器的設定打開「每個讀數各自一個配件」。',
+    '這個外掛還不能把二氧化碳帶到 Matter，所以量二氧化碳的感測器整個留在原處，連同它其他的讀數。沒有 HomeKit 的智慧家庭 App 看不到它。想讓其他讀數過去，在那個感測器的設定打開「每個讀數各自一個配件」。',
   unlisted: (n) => `${n} 個配件可能不會出現在 Apple 的「家庭」App`,
   unlistedKind: {
     leak: '漏水感測器',

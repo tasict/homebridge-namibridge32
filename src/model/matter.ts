@@ -15,8 +15,8 @@ export interface MatterPart {
 }
 
 /**
- * Matter tells of carbon dioxide as a number only, within the quality of the
- * air. It has nothing that warns of it, as HomeKit's sensor does.
+ * To Matter, carbon dioxide is a part of the quality of the air, which is a
+ * device of its own kind. The plugin doesn't make one yet.
  */
 const MISSING: ReadonlySet<ReadingKind> = new Set(['co2']);
 
@@ -24,7 +24,7 @@ const MISSING: ReadonlySet<ReadingKind> = new Set(['co2']);
 const UNLISTED: ReadonlySet<ReadingKind> = new Set(['leak', 'smoke', 'co']);
 
 /**
- * Why a thing can't be in Matter: the readings Matter has nothing for. It then
+ * Why a thing can't be in Matter: the readings the plugin doesn't bring there. It then
  * stays in HomeKit as a whole, since half a sensor in either place helps nobody.
  */
 export function missingInMatter({ readings }: Pick<Thing, 'readings'>): ReadingKind[] {
