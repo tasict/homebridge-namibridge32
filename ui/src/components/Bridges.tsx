@@ -38,7 +38,7 @@ interface Props {
   /** Bridges that were in the settings before this visit. */
   saved: ReadonlySet<string>;
   /** How many accessories of each bridge HomeKit has, where Homebridge can tell; by the id in capitals. */
-  inHomeKit?: ReadonlyMap<string, number>;
+  inHomeKit?: ReadonlyMap<string, number | undefined>;
   finding: boolean;
   searched: boolean;
   now: number;
@@ -61,7 +61,8 @@ export function Bridges({ t, bridges, data, offers, seen, things, saved, inHomeK
   /** What HomeKit loses with a bridge. Without Homebridge's word: what it shows now, if it was saved and shows anything. */
   const leaving = ({ id }: BridgeSetting) => {
     if (inHomeKit) {
-      return inHomeKit.get(id.toUpperCase()) ?? 0;
+      const key = id.toUpperCase();
+      return inHomeKit.has(key) ? inHomeKit.get(key) : 0;
     }
     if (!saved.has(id)) {
       return 0;

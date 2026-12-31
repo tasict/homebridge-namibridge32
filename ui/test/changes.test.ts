@@ -4,9 +4,9 @@ import type { Settings } from '../../src/model/settings';
 import { thingsOf, type Thing } from '../../src/model/things';
 import type { WireDevice } from '../../src/model/wire';
 import type { StoredThing } from '../src/api';
-import { changesOf, countsByBridge, existing, kindDiffers, storedOf } from '../src/logic/changes';
-import { addBridge, editAccessory, removeBridge, setHistory, setSplit } from '../src/logic/edit';
-import { CLIMATE, COLOUR, LAMP, MOTION, PLUG, RADAR, WALL, devices, radar, wall } from './home';
+import { changesOf, countsByBridge, existing, kindDiffers, storedOf, type Move } from '../src/logic/changes';
+import { addBridge, editAccessory, removeBridge, setHistory, setMatter, setSplit } from '../src/logic/edit';
+import { CLIMATE, CO2, COLOUR, LAMP, MOTION, PLUG, RADAR, WALL, co2, devices, radar, wall } from './home';
 
 const saved: Settings = { platform: 'NamiBridge32', bridges: [{ id: '7F3A', host: '192.0.2.21' }] };
 const homes = [{ id: '7F3A', devices }];
@@ -14,7 +14,7 @@ const K2 = `${WALL}/2`;
 
 describe('changesOf', () => {
   it('finds nothing when nothing changed', () => {
-    expect(changesOf(saved, saved, homes)).toEqual({ dirty: false, bridgesAdded: 0, bridgesRemoved: 0, arriving: 0, renamed: 0, broken: [] });
+    expect(changesOf(saved, saved, homes)).toEqual({ dirty: false, bridgesAdded: 0, bridgesRemoved: 0, arriving: 0, renamed: 0, broken: [], toMatter: 0, toHomeKit: 0 });
     // settings that were never saved and have nothing in them yet
     expect(changesOf(undefined, { platform: 'NamiBridge32', name: 'NamiBridge32' }, []).dirty).toBe(false);
   });
@@ -103,7 +103,7 @@ describe('with the accessories Homebridge has stored', () => {
       .filter((thing) => !thing.hidden)
       .map((thing) => ({ thing, bridge }));
   const stored = storedBy(saved);
-  const quiet = { dirty: false, bridgesAdded: 0, bridgesRemoved: 0, arriving: 0, renamed: 0, broken: [] };
+  const quiet = { dirty: false, bridgesAdded: 0, bridgesRemoved: 0, arriving: 0, renamed: 0, broken: [], toMatter: 0, toHomeKit: 0 };
 
   it('finds nothing when the settings come to what is stored', () => {
     expect(changesOf(saved, saved, homes, stored)).toEqual(quiet);
@@ -292,6 +292,87 @@ describe('with the accessories Homebridge has stored', () => {
       ['7F3A', 6],
       ['C41D', 1],
     ]);
+  });
+});
+
+// An accessory is in the Home app by HomeKit or over Matter. Going from one to the other makes it new there.
+describe('with Matter', () => {
+  const all = [...devices, co2];
+  const here = [{ id: '7F3A', devices: all }];
+  const storedBy = (settings: Settings, keep: (thing: Thing) => boolean = () => true): StoredThing[] =>
+    thingsOf(all, settings)
+      .filter((thing) => !thing.hidden && keep(thing))
+      .map((thing) => ({ thing, bridge: '7F3A' }));
+  const quiet = { dirty: false, bridgesAdded: 0, bridgesRemoved: 0, arriving: 0, renamed: 0, broken: [], toMatter: 0, toHomeKit: 0 };
+  const inHomeKit = storedBy(saved);
+  const wanted = setMatter(saved, true);
+  /** All that can be is over Matter; the sensor for carbon dioxide stays. */
+  const stays = storedBy(wanted, (thing) => thing.id === CO2);
+  const moved = storedBy(wanted, (thing) => thing.id !== CO2);
+  const over = moved.map((one) => one.thing.id);
+  const there: Move = { over, able: true };
+  const both = [...stays, ...moved];
+
+  it('counts what leaves HomeKit for Matter, and takes none of it for new or broken', () => {
+    expect(inHomeKit).toHaveLength(7);
+    expect(changesOf(saved, wanted, here, inHomeKit, { over: [], able: true })).toEqual({ ...quiet, dirty: true, toMatter: 6 });
+    // another kind or name on the way makes it no newer than it is
+    const lit = editAccessory(editAccessory(wanted, all, K2, { show: 'light' }), all, MOTION, { name: 'Stairs' });
+    expect(changesOf(saved, lit, here, inHomeKit, { over: [], able: true })).toEqual({ ...quiet, dirty: true, toMatter: 6 });
+  });
+
+  it('moves nothing as long as Matter isn’t there', () => {
+    expect(changesOf(saved, wanted, here, inHomeKit, { over: [], able: false })).toEqual({ ...quiet, dirty: true });
+  });
+
+  it('goes on saying what will move until Homebridge has started again', () => {
+    expect(changesOf(wanted, wanted, here, inHomeKit, { over: [], able: true })).toEqual({ ...quiet, toMatter: 6 });
+    // and one left out since is gone, not moved
+    const hidden = editAccessory(wanted, all, K2, { visible: false });
+    expect(changesOf(wanted, hidden, here, inHomeKit, { over: [], able: true })).toMatchObject({ toMatter: 5, broken: [{ id: K2, name: 'Porch', why: 'gone' }] });
+  });
+
+  it('finds nothing when all is where it is meant to be', () => {
+    expect(both).toHaveLength(7);
+    expect(changesOf(wanted, wanted, here, both, there)).toEqual(quiet);
+    expect(existing(wanted, here, both).size).toBe(7);
+    // by what HomeKit has alone, all of Matter would be new
+    expect(changesOf(wanted, wanted, here, stays, there).arriving).toBe(6);
+  });
+
+  it('warns of one over Matter as of one in HomeKit', () => {
+    const hidden = editAccessory(wanted, all, K2, { visible: false });
+    expect(changesOf(wanted, hidden, here, both, there)).toMatchObject({ broken: [{ id: K2, name: 'Porch', why: 'gone' }], toMatter: 0, toHomeKit: 0 });
+    const lit = editAccessory(wanted, all, K2, { show: 'light' });
+    expect(changesOf(wanted, lit, here, both, there).broken).toEqual([{ id: K2, name: 'Porch', why: 'kind' }]);
+    expect(changesOf(wanted, editAccessory(wanted, all, K2, { name: 'Door' }), here, both, there)).toMatchObject({ renamed: 1, broken: [] });
+    expect(changesOf(wanted, removeBridge(wanted, '7F3A'), here, both, there).broken).toHaveLength(7);
+  });
+
+  it('lets the readings beside carbon dioxide move once they are apart', () => {
+    const split = setSplit(wanted, CO2, true);
+    const changes = changesOf(wanted, split, here, both, there);
+    expect(changes.broken).toEqual([{ id: CO2, name: 'Air', why: 'gone' }]);
+    expect(changes).toMatchObject({ arriving: 3, toMatter: 0, toHomeKit: 0 });
+  });
+
+  it('counts what comes back to HomeKit', () => {
+    const back = setMatter(wanted, false, wanted, true);
+    expect(changesOf(wanted, back, here, both, there)).toEqual({ ...quiet, dirty: true, toHomeKit: 6 });
+    // saved, and Homebridge not started since
+    expect(changesOf(back, back, here, both, there)).toEqual({ ...quiet, toHomeKit: 6 });
+    // and asked for again before that: nothing happens after all
+    expect(changesOf(back, wanted, here, both, there)).toEqual({ ...quiet, dirty: true });
+  });
+
+  it('counts them as coming back when Matter is gone from under them', () => {
+    expect(changesOf(wanted, wanted, here, both, { over, able: false })).toEqual({ ...quiet, toHomeKit: 6 });
+  });
+
+  it('goes by the saved settings where nobody can tell', () => {
+    expect(changesOf(wanted, wanted, here)).toEqual(quiet);
+    expect(changesOf(wanted, setMatter(wanted, false, wanted), here)).toEqual({ ...quiet, dirty: true, toHomeKit: 6 });
+    expect(changesOf(saved, wanted, here)).toEqual({ ...quiet, dirty: true, toMatter: 6 });
   });
 });
 

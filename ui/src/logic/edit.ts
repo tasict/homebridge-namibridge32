@@ -12,6 +12,7 @@
 import type { AccessorySetting, BridgeSetting, DeviceSetting, Settings, Show } from '../../../src/model/settings.js';
 import { thingsOf, type Thing } from '../../../src/model/things.js';
 import type { WireDevice } from '../../../src/model/wire.js';
+import { isOn } from './matter.js';
 
 /** What can be asked of one accessory. `null` means: as it would be by itself. */
 export interface Edit {
@@ -182,6 +183,37 @@ export function setHistory(settings: Settings, history: boolean): Settings {
   }
   const rest = without(settings, 'history');
   return history ? { ...rest, history: true } : rest;
+}
+
+/**
+ * All accessories over Matter, or all in HomeKit. Where the plugin runs on a
+ * bridge of its own, Matter is turned on for that bridge with it; whatever
+ * else is said of the bridge, a port of its Matter included, is kept.
+ *
+ * Going back leaves Matter on for the bridge: the plugin needs it at the next
+ * start to take its accessories out of Matter. Only where they never got
+ * there, since the saved settings didn't ask for it and nothing is `over`,
+ * the bridge is put back as it was saved, and nothing is left to save.
+ */
+export function setMatter(settings: Settings, on: boolean, saved?: Settings, over = false): Settings {
+  const bridge = settings._bridge;
+  if ((settings.matter === true) === on && (!on || !bridge || isOn(bridge.matter))) {
+    return settings;
+  }
+  const rest = without(settings, 'matter');
+  const next: Settings = on ? { ...rest, matter: true } : rest;
+  if (!bridge) {
+    return next;
+  }
+  if (on) {
+    const before = bridge.matter;
+    return isOn(before) ? next : { ...next, _bridge: { ...bridge, matter: { ...(typeof before === 'object' ? before : {}), enabled: true } } };
+  }
+  if (over || saved?.matter === true) {
+    return next;
+  }
+  const was = saved?._bridge;
+  return { ...next, _bridge: was && 'matter' in was ? { ...bridge, matter: was.matter } : without(bridge, 'matter') };
 }
 
 /**

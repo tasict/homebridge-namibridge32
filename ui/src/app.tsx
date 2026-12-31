@@ -5,13 +5,15 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { PLATFORM_NAME, type BridgeSetting, type Settings } from '../../src/model/settings.js';
 import { thingsOf, type Thing } from '../../src/model/things.js';
-import type { Api, FoundBridge, NewsResult, ReadResult, StoredThing } from './api.js';
+import type { Api, FoundBridge, MatterState, NewsResult, ReadResult, StoredThing } from './api.js';
 import { Bridges, type BridgeActions } from './components/Bridges.js';
 import { Alert, Skeleton } from './components/bits.js';
 import { Save, type SaveState } from './components/Save.js';
 import { Things, type HomeView } from './components/Things.js';
+import { Icon } from './icons.js';
 import { changesOf, countsByBridge, existing, type Home } from './logic/changes.js';
-import { addBridge, editAccessory, editMany, removeBridge, setAddNew, setHistory, setSplit, updateBridge } from './logic/edit.js';
+import { addBridge, editAccessory, editMany, removeBridge, setAddNew, setHistory, setMatter, setSplit, updateBridge } from './logic/edit.js';
+import { awaits, matterOf, openedWith, overOnly, pointsTo, type Opened } from './logic/matter.js';
 import { homeOf, messageOf, withNews, type Known, type Note } from './state.js';
 import { stringsFor } from './strings.js';
 
@@ -20,6 +22,8 @@ const PUSH_MS = 250;
 const NEWS_MS = 2000;
 /** It is silent for a while when it looks for updates or starts again. The plugin waits as long, too. */
 const GONE_MS = 120_000;
+/** How often Homebridge is asked how it stands with Matter, while a restart or a pairing is awaited. */
+const MATTER_MS = 4000;
 
 export function App({ api }: { api: Api }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -29,6 +33,7 @@ export function App({ api }: { api: Api }) {
   const [settings, setSettings] = useState<Settings>({ platform: PLATFORM_NAME });
   /** What HomeKit has, by Homebridge's word. It stays what it is when the settings are saved: only a restart changes it. */
   const [stored, setStored] = useState<StoredThing[]>();
+  const [matter, setMatterState] = useState<MatterState>();
   const [data, setData] = useState<Record<string, Known>>({});
   const [heard, setHeard] = useState<FoundBridge[]>([]);
   const [finding, setFinding] = useState(false);
@@ -42,6 +47,8 @@ export function App({ api }: { api: Api }) {
   const known = useRef(data);
   known.current = data;
   const byHand = useRef(new Set<string>());
+  const overWas = useRef<string | undefined>(undefined);
+  const opened = useRef<Opened>(undefined);
   const pushing = useRef<{ timer?: ReturnType<typeof setTimeout>; sent?: Settings }>({});
 
   const send = () => {
@@ -140,10 +147,26 @@ export function App({ api }: { api: Api }) {
     }
   };
 
+  /** An answer that doesn't come leaves the last one standing. */
+  const askMatter = async () => {
+    const next = await (async () => api.matter())().catch(() => undefined);
+    if (!next) {
+      return;
+    }
+    setMatterState((was) => (was && JSON.stringify(was) === JSON.stringify(next) ? was : next));
+    const over = next.over.map((one) => one.thing.id).join();
+    if (overWas.current !== undefined && overWas.current !== over) {
+      // Homebridge has started again, and HomeKit has other accessories than before
+      void (async () => api.accessories())().then(setStored, () => undefined);
+    }
+    overWas.current = over;
+  };
+
   const load = async () => {
     setPhase('loading');
-    // Nothing waits for this: until it is there, and if it never is, the saved settings stand in for it.
+    // Nothing waits for these: until they are there, and if they never are, the saved settings stand in for them.
     void (async () => api.accessories())().then(setStored, () => undefined);
+    void askMatter();
     const [look, language, own] = await Promise.allSettled([api.scheme(), api.language(), api.settings()]);
     if (look.status === 'fulfilled' && (look.value === 'dark' || look.value === 'light')) {
       setScheme(look.value);
@@ -233,16 +256,45 @@ export function App({ api }: { api: Api }) {
         things[id] = thingsOf(each.devices, mine.has(id) ? settings : { ...settings, addNew: true });
       }
     }
-    const changes = changesOf(saved, settings, all, stored);
+    // What the Home app has, in HomeKit or over Matter. If the saved settings ask for
+    // Matter and nobody can tell what came of it, they are taken to be in effect.
+    const over = overOnly(matter, stored);
+    const both = stored && (matter || saved?.matter !== true) ? [...stored, ...over] : undefined;
+    const ids = over.map((one) => one.thing.id);
+    const exists = existing(saved, all, both);
+    const view = matterOf({
+      saved,
+      now: settings,
+      state: matter,
+      things: bridges.flatMap((b) => things[b.id] ?? []).filter((thing) => !thing.hidden),
+      over: ids,
+      exists,
+    });
+    const changes = changesOf(saved, settings, all, both, matter && { over: ids, able: view.able });
     return {
       mine,
       things,
       changes,
-      exists: existing(saved, all, stored),
+      exists,
+      matter: view,
       broken: new Map(changes.broken.map((b) => [b.id, b])),
-      inHomeKit: stored && countsByBridge(stored),
+      inHomeKit: both && countsByBridge(both),
     };
-  }, [settings, data, saved, stored]);
+  }, [settings, data, saved, stored, matter]);
+
+  // While a restart of Homebridge or a pairing is awaited, the page sees it happen.
+  const awaited = awaits(derived.matter.phase);
+  useEffect(() => {
+    if (!awaited) {
+      return;
+    }
+    const timer = setInterval(() => {
+      if (!document.hidden) {
+        void askMatter();
+      }
+    }, MATTER_MS);
+    return () => clearInterval(timer);
+  }, [awaited]);
 
   const homes: HomeView[] = bridges.map((bridge) => {
     const each = data[bridge.id];
@@ -339,6 +391,7 @@ export function App({ api }: { api: Api }) {
       setSaved(writing);
       setNotes({});
       setSave({ kind: 'saved' });
+      void askMatter();
     } catch (error) {
       setSave({ kind: 'failed', message: messageOf(error) });
     }
@@ -362,8 +415,28 @@ export function App({ api }: { api: Api }) {
     );
   }
 
+  opened.current = openedWith(opened.current, derived.matter.phase, !!matter);
+  const pointer = homes.length > 0 ? pointsTo(derived.matter, opened.current) : undefined;
   return (
     <div class="nb" data-theme={scheme} lang={t.lang}>
+      {pointer && (
+        <div class={pointer === 'pair' ? 'n-alert n-ag n-top' : 'n-alert n-aw n-top'}>
+          <Icon name={pointer === 'pair' ? 'ok' : 'warn'} size={22} />
+          <div class="n-tx">
+            <b>{pointer === 'pair' ? t.matterToPair : t.blocked(derived.matter.own)}</b>
+          </div>
+          <button
+            type="button"
+            class="n-pill"
+            onClick={() => {
+              document.getElementById('nb-mt')?.scrollIntoView({ block: 'start' });
+              document.getElementById('nb-matter')?.focus({ preventScroll: true });
+            }}
+          >
+            {t.matterGo}
+          </button>
+        </div>
+      )}
       <Bridges
         t={t}
         bridges={bridges}
@@ -417,6 +490,8 @@ export function App({ api }: { api: Api }) {
           }
           hadHistory={saved?.history === true}
           onHistory={(on) => apply(setHistory(current.current, on))}
+          matter={derived.matter}
+          onMatter={(on) => apply(setMatter(current.current, on, saved, derived.matter.over > 0))}
         />
       )}
       <Save t={t} changes={derived.changes} state={save} onSave={() => void doSave()} onClose={() => api.close()} />

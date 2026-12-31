@@ -10,6 +10,7 @@ import type { Thing } from '../../../src/model/things.js';
 import { Icon } from '../icons.js';
 import type { Broken } from '../logic/changes.js';
 import type { Edit } from '../logic/edit.js';
+import type { MatterView } from '../logic/matter.js';
 import { kindOf, notesOf } from '../logic/say.js';
 import { plainSwitches, suggestionsOf } from '../logic/suggest.js';
 import {
@@ -37,6 +38,7 @@ import { agoText } from './Bridges.js';
 import { Bulk } from './Bulk.js';
 import { CardBlock } from './Cards.js';
 import { Hint } from './Hint.js';
+import { Matter } from './Matter.js';
 import type { HomeView, Listed, Shared } from './parts.js';
 import { RowBlock } from './Rows.js';
 
@@ -59,6 +61,8 @@ interface Props {
   /** A history was kept by the settings as they were saved. */
   hadHistory: boolean;
   onHistory: (on: boolean) => void;
+  matter: MatterView;
+  onMatter: (on: boolean) => void;
 }
 
 function useColumns(): [RefObject<HTMLElement | null>, number] {
@@ -76,7 +80,7 @@ function useColumns(): [RefObject<HTMLElement | null>, number] {
   return [ref, count];
 }
 
-export function Things({ t, homes, settings, exists, broken, now, note, onEdit, onMany, onSplit, onAddNew, hadHistory, onHistory }: Props) {
+export function Things({ t, homes, settings, exists, broken, now, note, onEdit, onMany, onSplit, onAddNew, hadHistory, onHistory, matter, onMatter }: Props) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   // What was ticked while only the unticked are listed stays in sight, to be taken back.
@@ -392,8 +396,10 @@ export function Things({ t, homes, settings, exists, broken, now, note, onEdit, 
                 {t.historyKept}
               </p>
             )}
+            {history && matter.wanted && <p class="n-hint n-pad">{t.historyMatter}</p>}
           </div>
         )}
+        <Matter t={t} view={matter} onSet={onMatter} />
       </div>
     </section>
   );

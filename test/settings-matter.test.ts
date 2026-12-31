@@ -31,13 +31,13 @@ it('knows the main bridge from one of its own', async () => {
 it('tells what is over Matter, and how to pair', async () => {
   put('config.json', { bridge: { username: '0e:00:00:00:00:01', matter: true }, platforms: [{ platform: 'NamiBridge32' }] });
   put('matter/0E0000000001/accessories.json', [
-    { plugin: 'homebridge-namibridge32', context: { thing: { id: '00000000000000A1/1' } } },
+    { plugin: 'homebridge-namibridge32', platform: 'NamiBridge32', displayName: 'Hall', uuid: 'x', context: { thing: { id: '00000000000000A1/1' }, bridge: 'A1B2' } },
     { plugin: 'homebridge-namibridge32' },
     { plugin: 'homebridge-other', context: { thing: { id: 'no' } } },
   ]);
   put('matter/0E0000000001/commissioning.json', { qrCode: 'MT:Y.K9042C00KA0648G00', manualPairingCode: '3497-011-2332', fabricCount: 2 });
   const { over, pairing } = await ask();
-  expect(over).toEqual(['00000000000000A1/1']);
+  expect(over).toEqual([{ platform: 'NamiBridge32', displayName: 'Hall', context: { thing: { id: '00000000000000A1/1' }, bridge: 'A1B2' } }]);
   expect(pairing).toMatchObject({ code: '3497-011-2332', homes: 2 });
   expect(pairing?.qr).toMatch(/^<svg [^>]*viewBox/);
 });

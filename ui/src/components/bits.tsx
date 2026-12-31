@@ -7,18 +7,20 @@ import type { Strings } from '../strings.js';
 
 /** On or off, at once. The row's text is its label. */
 export function Switch({
+  id,
   on,
   label,
   disabled,
   onChange,
 }: {
+  id?: string;
   on: boolean;
   label: string;
   disabled?: boolean;
   onChange: (on: boolean) => void;
 }) {
   return (
-    <button type="button" class="n-sw" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}>
+    <button type="button" id={id} class="n-sw" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}>
       <i />
     </button>
   );

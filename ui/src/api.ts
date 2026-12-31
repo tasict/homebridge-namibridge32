@@ -88,8 +88,8 @@ export interface MatterState {
   own: boolean;
   /** Matter is on for that bridge, by what is in config.json now. */
   on: boolean;
-  /** The things over Matter by Homebridge's word, by id. It changes with a restart of Homebridge. */
-  over: string[];
+  /** What is over Matter by Homebridge's word. It changes with a restart of Homebridge. */
+  over: StoredThing[];
   /** There from the first start of that bridge with Matter on. */
   pairing?: {
     /** To be typed in, as `1234-567-8901`. */

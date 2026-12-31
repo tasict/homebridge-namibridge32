@@ -19,6 +19,7 @@ import {
   plug,
   RADAR,
   REMOTE,
+  remote,
   SWITCH,
   wallSwitch,
 } from './fake-bridge.js';
@@ -79,10 +80,11 @@ describe('what a thing is over Matter', () => {
   });
 
   it("knows what isn't on Apple's list", () => {
-    const things = thingsOf([leak(), climate(), wallSwitch()], { accessories: [{ id: `${SWITCH}/1`, show: 'fan' }] });
+    const things = thingsOf([leak(), climate(), remote(), wallSwitch()], { accessories: [{ id: `${SWITCH}/1`, show: 'fan' }] });
     expect(things.map((thing) => [thing.name, unlistedByApple(thing)])).toEqual([
       ['Sink', ['leak']],
       ['Bathroom', []],
+      ['Bed remote', ['remote']],
       ['Hall', ['fan']],
       ['Hall switch 2', []],
     ]);

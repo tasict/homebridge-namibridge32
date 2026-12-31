@@ -31,6 +31,8 @@ export function Save({ t, changes, state, onSave, onClose }: { t: Strings; chang
   const did = [
     changes.bridgesAdded > 0 && t.did.bridgesAdded(changes.bridgesAdded),
     changes.bridgesRemoved > 0 && t.did.bridgesRemoved(changes.bridgesRemoved),
+    changes.toMatter > 0 && t.did.toMatter(changes.toMatter),
+    changes.toHomeKit > 0 && t.did.toHomeKit(changes.toHomeKit),
     changes.arriving > 0 && t.did.arriving(changes.arriving),
     gone > 0 && t.did.gone(gone),
     kind > 0 && t.did.kind(kind),
@@ -38,6 +40,7 @@ export function Save({ t, changes, state, onSave, onClose }: { t: Strings; chang
   ].filter((line): line is string => !!line);
   const names = changes.broken.slice(0, 8).map((b) => b.name);
   const others = changes.broken.length - names.length;
+  const moving = changes.toMatter + changes.toHomeKit;
 
   return (
     <section class="n-save" aria-labelledby="nb-h-save">
@@ -50,6 +53,7 @@ export function Save({ t, changes, state, onSave, onClose }: { t: Strings; chang
             </div>
           ))}
         </div>
+        {moving > 0 && <Alert kind="warn">{t.movesBreak(moving)}</Alert>}
         {changes.broken.length > 0 && (
           <Alert kind="warn">
             {t.breaks(changes.broken.length)}

@@ -59,10 +59,10 @@ export function realApi(): Api {
 
     async matter() {
       try {
-        const state = (await hb.request('/matter')) as Omit<MatterState, 'homebridge'>;
+        const state = (await hb.request('/matter')) as Omit<MatterState, 'homebridge' | 'over'> & { over: unknown };
         // It is there, though the type of plugin-ui-utils doesn't have it
         const env = hb.serverEnv?.env as { homebridgeVersion?: string } | undefined;
-        return { homebridge: env?.homebridgeVersion ?? '', ...state };
+        return { homebridge: env?.homebridgeVersion ?? '', ...state, over: storedOf(state.over) ?? [] };
       } catch {
         return undefined;
       }

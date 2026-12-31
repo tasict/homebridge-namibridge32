@@ -49,7 +49,7 @@ export interface DeviceSetting {
 
 /** The bridge of its own that the plugin runs on, if it has one. Made and kept by Homebridge. */
 export interface ChildBridge {
-  matter?: boolean | { enabled?: boolean };
+  matter?: boolean | { enabled?: boolean; port?: number };
   hap?: boolean | { enabled?: boolean };
   [other: string]: unknown;
 }

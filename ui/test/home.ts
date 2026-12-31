@@ -41,6 +41,19 @@ export const told: WireDevice = { ieee: TOLD, name: 'Kitchen presence', model: '
 /** It measures in lux. */
 export const lux: WireDevice = { ieee: LUX, name: 'Stairs motion', sleepy: true, eps: [{ id: 1, in: [0, 1280], values: { Occupancy: 0, Lux: 42 } }] };
 
+/** What Matter has something to say about; not part of the home above either. */
+export const CO2 = 'FADEC0DE0000000B';
+export const LEAK = 'FADEC0DE0000000C';
+export const REMOTE = 'FADEC0DE0000000D';
+export const co2: WireDevice = { ieee: CO2, name: 'Air', eps: [{ id: 1, device: 770, in: [0, 1026, 1029], values: { Temperature: 24, Humidity: 47, CO2: 812 } }] };
+export const leak: WireDevice = { ieee: LEAK, name: 'Sink', sleepy: true, eps: [{ id: 1, device: 1026, in: [0, 1, 1280], values: { Water: 0 } }] };
+export const remote: WireDevice = {
+  ieee: REMOTE,
+  name: 'Remote',
+  sleepy: true,
+  eps: [1, 2, 3, 4].map((id) => ({ id, device: 260, in: [0, 1], out: [6, 8], values: {} })),
+};
+
 export const devices: WireDevice[] = [wall, lamp, climate, colour, motion, plug];
 /** The same without the lamp behind the switch, where both keys are plain keys. */
 export const plain: WireDevice[] = [wall, climate, colour, motion, plug];

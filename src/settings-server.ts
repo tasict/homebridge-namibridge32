@@ -172,8 +172,8 @@ export interface MatterState {
   own: boolean;
   /** Matter is on for that bridge, by what is in config.json now. */
   on: boolean;
-  /** The things that were over Matter when Homebridge stored them last, by their ids. */
-  over: string[];
+  /** The accessories that were over Matter when Homebridge stored them last, as it tells of those in HomeKit. */
+  over: Array<{ platform: unknown; displayName: unknown; context: unknown }>;
   /** There from the first start of that bridge with Matter on. */
   pairing?: {
     /** To be typed in, as `1234-567-8901`. */
@@ -216,7 +216,8 @@ export async function matter(storage: string, configFile: string): Promise<Matte
   const over = (Array.isArray(stored) ? (stored as unknown[]) : [])
     .filter(isRecord)
     .filter((one) => one.plugin === PLUGIN_NAME)
-    .flatMap(({ context }) => (isRecord(context) && isRecord(context.thing) && typeof context.thing.id === 'string' ? [context.thing.id] : []));
+    .filter(({ context }) => isRecord(context) && isRecord(context.thing) && typeof context.thing.id === 'string')
+    .map(({ platform, displayName, context }) => ({ platform, displayName, context }));
 
   const state: MatterState = { own: child !== undefined, on: isOn(mine.matter), over };
   const pairing = json(folder, 'commissioning.json');

@@ -2,16 +2,37 @@
 // bridge. Nothing here is real: the homes are invented, and the addresses are
 // from 192.0.2.0/24, which is set aside for examples. It never gets into the
 // built page; the build stops if it does.
+import { missingInMatter } from '../../src/model/matter.js';
 import type { Settings } from '../../src/model/settings.js';
 import { thingsOf } from '../../src/model/things.js';
 import type { WireDevice, WireEndpoint, WireInfo } from '../../src/model/wire.js';
-import type { Api, FoundBridge, NewsResult, ReadResult, StoredThing } from '../src/api.js';
+import type { Api, FoundBridge, MatterState, NewsResult, ReadResult, StoredThing } from '../src/api.js';
+import { isOlder, isOn } from '../src/logic/matter.js';
 
-export const SCENARIOS = ['first', 'none', 'one', 'three', 'large', 'offline', 'moved', 'wrongpw', 'locked', 'savefail', 'manual', 'pending', 'zigbeeoff'] as const;
+const MATTER = ['matter', 'matterold', 'mattermain', 'matterwait', 'matterpair', 'matterpaired', 'matterchild', 'matterback', 'matterunknown'] as const;
+export const SCENARIOS = [
+  'first',
+  'none',
+  'one',
+  'three',
+  'large',
+  'offline',
+  'moved',
+  'wrongpw',
+  'locked',
+  'savefail',
+  'manual',
+  'pending',
+  'zigbeeoff',
+  ...MATTER,
+] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
 const REV = 1000;
 const LIFE_MS = 5000;
+/** How long the made-up Homebridge takes to start again after a save, and somebody to pair it. */
+const RESTART_MS = 6000;
+const PAIR_MS = 12000;
 
 export interface FakeOptions {
   scenario: Scenario;
@@ -98,6 +119,7 @@ const remote = (name: string, keys = 4) =>
 const curtain = (name: string) => base(name, 'TS130F', [{ id: 1, device: 514, in: [0, 4, 5, 258], out: [], values: { CurrentPositionLiftPercentage: 30 } }]);
 const air = (name: string) =>
   base(name, 'SNZB-CO2', [{ id: 1, device: 770, in: [0, 1026, 1029, 1037], out: [], values: { Temperature: 24.6, Humidity: 47.5, CO2: 812 } }]);
+const smoke = (name: string) => base(name, 'TS0205', [{ id: 1, device: 1026, in: [0, 1, 1280], out: [], values: { Fire: 0 } }], { sleepy: true, battery: 97 });
 
 type Words = (en: string, zh: string) => string;
 
@@ -121,6 +143,21 @@ function smallHome(w: Words): WireDevice[] {
     motion(w('Hall motion', '走廊人體感測器')),
     remote(w('Bedside remote', '床頭遙控器')),
     luxMotion(w('Balcony motion', '陽台人體感測器'), 42),
+  ];
+}
+
+/** A flat with one of every kind that Matter has something to say about. */
+function matterHome(w: Words): WireDevice[] {
+  return [
+    wallSwitch(w('Living room switch', '客廳開關'), [w('Ceiling lights', '客廳主燈'), w('Ceiling fan', '客廳吊扇')], [1]),
+    lamp(w('Reading lamp', '閱讀燈'), 'colour', {}, 153),
+    plug(w('Desk plug', '書桌插座')),
+    climate(w('Bedroom climate', '臥室溫濕度計')),
+    air(w('Living room air', '客廳空氣品質')),
+    leak(w('Sink leak sensor', '水槽漏水感測器')),
+    smoke(w('Kitchen smoke alarm', '廚房煙霧偵測器')),
+    door(w('Front door', '大門')),
+    remote(w('Bedside remote', '床頭遙控器')),
   ];
 }
 
@@ -246,6 +283,47 @@ interface World {
   saveFails?: boolean;
   /** What Homebridge has stored, where that isn't what the settings come to. */
   stored?: StoredThing[];
+  matter?: FakeMatter;
+}
+
+/** Homebridge's side of Matter, as a scenario begins. */
+interface FakeMatter {
+  homebridge: string;
+  /** Matter is on for the main bridge. A bridge of the plugin's own says it in the settings. */
+  on: boolean;
+  /** The accessories that can be are over Matter. */
+  moved?: boolean;
+  /** How many home apps it is paired with; undefined before its first start with Matter. */
+  homes?: number;
+  /** Nobody can tell any of this. */
+  silent?: boolean;
+}
+
+/** Something that looks like the code to scan and says nothing, in the shape the plugin's server draws it. */
+function fakeQr(size = 25): string {
+  let seed = 7;
+  const dark = (x: number, y: number) => {
+    for (const [left, top] of [
+      [0, 0],
+      [size - 7, 0],
+      [0, size - 7],
+    ]) {
+      const dx = x - left;
+      const dy = y - top;
+      if (dx >= -1 && dx <= 7 && dy >= -1 && dy <= 7) {
+        return dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6 && (dx % 6 === 0 || dy % 6 === 0 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+      }
+    }
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return (seed >> 16) % 2 === 0;
+  };
+  let path = '';
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      path += dark(x, y) ? `M${x} ${y + 0.5}h1` : '';
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path fill="#ffffff" d="M0 0h${size}v${size}H0z"/><path stroke="#000000" d="${path}"/></svg>`;
 }
 
 /** The accessories Homebridge would have after a start with these settings. */
@@ -384,6 +462,48 @@ function world(scenario: Scenario, zh: boolean): World {
       const stored = [...storedBy(before, [hall]), ...storedBy(before, [{ ...hall, devices: [removed] }])];
       return { settings, bridges: [{ bridge: hall, heardAfter: 600 }], stored };
     }
+    case 'matter':
+    case 'matterold':
+    case 'mattermain':
+    case 'matterwait':
+    case 'matterpair':
+    case 'matterpaired':
+    case 'matterchild':
+    case 'matterback':
+    case 'matterunknown': {
+      const flat: FakeBridge = { found: hall.found, devices: matterHome(w) };
+      const settings = settingsFor(flat);
+      const [keys] = flat.devices;
+      settings.accessories = [
+        { id: `${keys.ieee}/1`, show: 'light' },
+        { id: `${keys.ieee}/2`, show: 'fan' },
+      ];
+      if (!['matter', 'matterold', 'matterback'].includes(scenario)) {
+        settings.matter = true;
+      }
+      // On a bridge of its own; in `matterchild` somebody has turned HomeKit off for it since
+      if (scenario === 'matterwait' || scenario === 'matterchild') {
+        const withPort = { enabled: true, port: 5541 };
+        settings._bridge = {
+          username: '0E:5C:9A:21:7F:3A',
+          port: 51999,
+          matter: withPort,
+          ...(scenario === 'matterchild' ? { hap: { enabled: false } } : {}),
+        };
+      }
+      const moved = ['matterpair', 'matterpaired', 'matterchild', 'matterback', 'matterunknown'].includes(scenario);
+      return {
+        settings,
+        bridges: [{ bridge: flat, heardAfter: 600 }],
+        matter: {
+          homebridge: scenario === 'matterold' ? '2.4.2' : '2.6.0',
+          on: scenario !== 'mattermain',
+          moved,
+          homes: scenario === 'matterpair' ? 0 : moved ? 1 : undefined,
+          silent: scenario === 'matterunknown',
+        },
+      };
+    }
     case 'zigbeeoff':
       // The bridge answers, but its radio is off: two minutes later nobody knows how anything is
       return { settings: settingsFor(hall), bridges: [{ bridge: { ...hall, state: 'disabled' }, heardAfter: 600 }] };
@@ -403,11 +523,34 @@ export interface FakeApi extends Api {
 }
 
 export function fakeApi(options: FakeOptions): FakeApi {
-  const { settings, bridges, saveFails, stored } = world(options.scenario, /^zh/i.test(options.language));
+  const { settings, bridges, saveFails, stored, matter = { homebridge: '2.6.0', on: false } } = world(options.scenario, /^zh/i.test(options.language));
   const wait = (ms: number) => new Promise((done) => setTimeout(done, options.fast ? Math.min(ms, 30) : ms));
   const wrong = new Map<string, number>();
   let staged = settings;
   const log: FakeApi['log'] = { changed: [], saved: [], closed: false };
+
+  // Homebridge: what is in config.json, what it started with last, and what came of that
+  const all = bridges.map((b) => b.bridge);
+  const able = (of: Settings | undefined) => !isOlder(matter.homebridge) && (of?._bridge ? isOn(of._bridge.matter) : matter.on);
+  const movable = (of: Settings | undefined) =>
+    storedBy(of, all).filter(({ thing }) => missingInMatter(thing).length === 0);
+  let onDisk = settings;
+  let started = settings;
+  let kept = stored;
+  let over = matter.moved ? movable(settings) : [];
+  let homes = matter.homes;
+  const restart = () => {
+    started = onDisk;
+    kept = undefined;
+    over = started?.matter === true && able(started) ? movable(started) : [];
+    if (able(started)) {
+      homes ??= 0;
+    }
+    if (over.length > 0 && homes === 0) {
+      setTimeout(() => (homes = 1), PAIR_MS);
+    }
+  };
+  const qr = fakeQr();
 
   const read = async (at: { host: string; id?: string; password?: string }): Promise<ReadResult> => {
     await wait(700);
@@ -503,11 +646,20 @@ export function fakeApi(options: FakeOptions): FakeApi {
       if (options.oldUi) {
         return undefined;
       }
-      return stored ?? storedBy(settings, bridges.map((b) => b.bridge));
+      return (kept ?? storedBy(started, all)).filter(({ thing }) => !over.some((one) => one.thing.id === thing.id));
     },
-    async matter() {
+    async matter(): Promise<MatterState | undefined> {
       await wait(200);
-      return { homebridge: '2.6.0', own: false, on: false, over: [] };
+      if (matter.silent) {
+        return undefined;
+      }
+      return {
+        homebridge: matter.homebridge,
+        own: onDisk?._bridge !== undefined,
+        on: onDisk?._bridge ? isOn(onDisk._bridge.matter) : matter.on,
+        over,
+        ...(homes === undefined ? {} : { pairing: { code: '3497-011-2332', qr, homes } }),
+      };
     },
     async change(next) {
       staged = next;
@@ -520,6 +672,11 @@ export function fakeApi(options: FakeOptions): FakeApi {
       }
       if (staged) {
         log.saved.push(staged);
+      }
+      onDisk = staged;
+      // and somebody restarts Homebridge a little later, as the page asks
+      if (!options.still) {
+        setTimeout(restart, RESTART_MS);
       }
     },
     close() {

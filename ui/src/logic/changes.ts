@@ -6,6 +6,11 @@
 // can tell. Where it can't, the settings as they were when the page was opened
 // are taken for it, which is right as long as Homebridge was restarted after
 // they were saved.
+//
+// With Matter an accessory is in the Home app by one way or the other. Going
+// from one to the other makes a new accessory of it there, which costs it its
+// room as well: that is counted by itself, and said once for all of them.
+import { missingInMatter } from '../../../src/model/matter.js';
 import { PLATFORM_NAME, type Settings } from '../../../src/model/settings.js';
 import { thingsOf, type Thing } from '../../../src/model/things.js';
 import type { WireDevice } from '../../../src/model/wire.js';
@@ -35,6 +40,17 @@ export interface Changes {
   renamed: number;
   /** Accessories that are in HomeKit now and won't be the same after. */
   broken: Broken[];
+  /** Accessories that leave HomeKit for Matter, and those that come back. Either way they are new to the Home app. */
+  toMatter: number;
+  toHomeKit: number;
+}
+
+/** How the accessories stand with Matter, by Homebridge's word. */
+export interface Move {
+  /** The ids of those over Matter that HomeKit doesn't have as well. */
+  over: readonly string[];
+  /** Matter will be there at the next start of Homebridge, as far as anybody can tell. */
+  able: boolean;
 }
 
 /**
@@ -134,7 +150,7 @@ export function existing(saved: Settings | undefined, homes: Home[], stored?: St
   return result;
 }
 
-/** How many accessories of each bridge HomeKit has, by the bridge's id in capitals. */
+/** How many accessories of each bridge the Home app has, by the bridge's id in capitals. */
 export function countsByBridge(stored: StoredThing[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const { bridge } of stored) {
@@ -145,8 +161,17 @@ export function countsByBridge(stored: StoredThing[]): Map<string, number> {
   return counts;
 }
 
-export function changesOf(saved: Settings | undefined, now: Settings, homes: Home[], stored?: StoredThing[]): Changes {
+/**
+ * `stored` is what the Home app has, in HomeKit or over Matter; `move` says
+ * which of it is over Matter. Without `move` nobody can tell, and the saved
+ * settings are taken to be in effect.
+ */
+export function changesOf(saved: Settings | undefined, now: Settings, homes: Home[], stored?: StoredThing[], move?: Move): Changes {
   const before = existing(saved, homes, stored);
+  const over = new Set(move?.over ?? []);
+  const fits = (thing: Thing) => missingInMatter(thing).length === 0;
+  const isOver = (old: Thing) => (move ? over.has(old.id) : saved?.matter === true && fits(old));
+  const willBeOver = (thing: Thing) => now.matter === true && (move?.able ?? true) && fits(thing);
   const was = ids(saved);
   const is = ids(now);
   const after = new Map<string, Thing>();
@@ -190,11 +215,20 @@ export function changesOf(saved: Settings | undefined, now: Settings, homes: Hom
 
   const broken: Broken[] = [];
   let renamed = 0;
+  let toMatter = 0;
+  let toHomeKit = 0;
   for (const [id, old] of before) {
     const thing = after.get(id);
     if (!thing) {
       if (leaves(old)) {
         broken.push({ id, name: old.name, why: 'gone' });
+      }
+    } else if (isOver(old) !== willBeOver(thing)) {
+      // new to the Home app whatever else changes about it
+      if (isOver(old)) {
+        toHomeKit += 1;
+      } else {
+        toMatter += 1;
       }
     } else if (kindDiffers(old, thing)) {
       broken.push({ id, name: thing.name, why: 'kind' });
@@ -216,6 +250,8 @@ export function changesOf(saved: Settings | undefined, now: Settings, homes: Hom
     arriving,
     renamed,
     broken,
+    toMatter,
+    toHomeKit,
   };
 }
 

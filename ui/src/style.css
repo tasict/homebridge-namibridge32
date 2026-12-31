@@ -425,3 +425,30 @@
 .nb .n-pad { padding: 0 16px 12px; }
 .nb .n-ed + .n-line::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--sep); pointer-events: none; }
 .nb .n-under.n-fe, .nb .n-hint.n-fe { color: var(--bad); }
+
+/* HomeKit or Matter */
+.nb .n-top { align-items: center; margin-bottom: 18px; }
+.nb .n-top b { margin: 0; }
+.nb .n-mt { display: grid; gap: 12px; padding: 4px 16px 16px; animation: n-fade .2s ease-out; }
+.nb .n-mt .n-names { margin-bottom: 4px; font-weight: 600; }
+.nb .n-then { margin-top: 6px; }
+.nb .n-fact { font-size: 13px; line-height: 1.45; color: var(--sub); text-wrap: pretty; overflow-wrap: anywhere; }
+.nb .n-fact b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
+.nb .n-fact .n-names { color: var(--text); font-weight: 400; margin-bottom: 2px; }
+.nb .n-steps { display: grid; gap: 12px; }
+.nb .n-step { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--sub); }
+.nb .n-step b { display: block; font-weight: 400; line-height: 24px; }
+.nb .n-step p { margin-top: 2px; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.nb .n-dot { flex: none; width: 24px; height: 24px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--fill); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nb .n-step.n-now b { font-weight: 600; color: var(--text); }
+.nb .n-step.n-now .n-dot { background: var(--btn); color: #fff; }
+.nb .n-step.n-done .n-dot { background: var(--okbg); color: var(--ok); }
+.nb .n-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 10px; }
+.nb .n-pair > p { flex: 1 1 220px; margin: 0; }
+/* A label as on a box: black on white whatever the theme, with the room around the code that a scanner wants. */
+.nb .n-qr { flex: none; display: grid; justify-items: center; gap: 20px; padding: 20px 20px 14px; border-radius: 14px; background: #fff; color: #1C1C1E; }
+.nb .n-qr svg { width: 120px; height: 120px; }
+.nb .n-code { font: 600 17px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; user-select: all; }
+@media (max-width: 359px) {
+  .nb .n-mt { padding-left: 12px; padding-right: 12px; }
+}

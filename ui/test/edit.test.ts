@@ -13,6 +13,7 @@ import {
   removeBridge,
   setAddNew,
   setHistory,
+  setMatter,
   setSplit,
   updateBridge,
 } from '../src/logic/edit';
@@ -252,6 +253,48 @@ describe('the history for the Eve app', () => {
     const on = setHistory(settings, true);
     expect(on).toEqual({ ...settings, history: true });
     expect(setHistory(on, false)).toEqual(settings);
+  });
+});
+
+describe('Matter for the whole plugin', () => {
+  it('is written only when it is on', () => {
+    const on = setMatter(empty, true);
+    expect(on).toEqual({ platform: 'NamiBridge32', matter: true });
+    expect(setMatter(on, true)).toBe(on);
+    expect(setMatter(on, false)).toEqual(empty);
+    expect(setMatter(empty, false)).toBe(empty);
+    const off = { ...empty, matter: false };
+    expect(setMatter(off, false)).toBe(off);
+  });
+
+  it('turns Matter on for a bridge of the plugin’s own, and keeps what else is said of it', () => {
+    const own = (matter?: unknown) => ({ ...empty, _bridge: { username: '0E:5C:9A:21:7F:3A', port: 51999, later: [1], ...(matter === undefined ? {} : { matter }) } }) as Settings;
+    expect(setMatter(own(), true)).toEqual({ ...own({ enabled: true }), matter: true });
+    expect(setMatter(own(false), true)).toEqual({ ...own({ enabled: true }), matter: true });
+    expect(setMatter(own({ enabled: false, port: 5541 }), true)).toEqual({ ...own({ enabled: true, port: 5541 }), matter: true });
+    // what is on already is left as it is written
+    expect(setMatter(own(true), true)).toEqual({ ...own(true), matter: true });
+    expect(setMatter(own({ port: 5541 }), true)).toEqual({ ...own({ port: 5541 }), matter: true });
+    // asked for, with Matter off for the bridge since: on again
+    const stuck = { ...own({ enabled: false }), matter: true } as Settings;
+    expect(setMatter(stuck, true)).toEqual({ ...own({ enabled: true }), matter: true });
+  });
+
+  it('leaves nothing to save when it is turned on and off again', () => {
+    for (const matter of [undefined, false, { enabled: false, port: 5541 }, true]) {
+      const saved = { ...empty, addNew: false, _bridge: { username: '0E:5C:9A:21:7F:3A', ...(matter === undefined ? {} : { matter }) } } as Settings;
+      expect(setMatter(setMatter(saved, true), false, saved)).toEqual(saved);
+    }
+  });
+
+  it('leaves Matter on for the bridge when the accessories go back, so that they can be taken out of it', () => {
+    const saved = { ...empty, matter: true, _bridge: { username: '0E:5C:9A:21:7F:3A', matter: { enabled: true, port: 5541 } } } as Settings;
+    const back = setMatter(saved, false, saved, true);
+    expect(back).toEqual({ platform: 'NamiBridge32', _bridge: saved._bridge });
+    // saved so, and not restarted: the accessories are still over Matter
+    expect(setMatter(setMatter(back, true, back, true), false, back, true)).toEqual(back);
+    // asked for and saved, but Homebridge never started with it: Matter stays on all the same, since nobody knows that
+    expect(setMatter(saved, false, saved)._bridge).toEqual(saved._bridge);
   });
 });
 

@@ -5,6 +5,7 @@
 // `zh` has the type of `en`, so a text missing in one of them doesn't compile.
 import type { ReadingKind, ThingType } from '../../src/model/things.js';
 import type { BridgeError } from './api.js';
+import type { Unlisted } from './logic/matter.js';
 import type { Guess } from './logic/suggest.js';
 import type { Filter, View } from './logic/view.js';
 
@@ -12,6 +13,9 @@ type Unit = 'minute' | 'hour' | 'day';
 type ShowAs = 'light' | 'switch' | 'outlet' | 'fan' | 'motion' | 'occupancy';
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+/** `The accessory` or `The 12 accessories`, and the word that goes with either. */
+const the = (n: number) => (n === 1 ? 'The accessory' : `The ${n} accessories`);
+const or = (n: number, one: string, more: string) => (n === 1 ? one : more);
 
 const en = {
   lang: 'en',
@@ -287,6 +291,73 @@ const en = {
   historyHelp:
     'Temperature and humidity of every sensor, every ten minutes, for four weeks. The Eve app draws the graph; the Home app shows none of it.',
   historyKept: 'What was noted so far is kept.',
+  historyMatter: 'Over Matter there is no history. Only sensors that stay in HomeKit keep one.',
+
+  // HomeKit or Matter
+  matter: 'Use Matter instead of HomeKit (beta)',
+  matterHelp:
+    'All accessories go over Matter, which home apps other than Apple’s understand too. Their rooms, scenes and automations have to be set up again.',
+  matterNeeds: (least: string, have: string) => `Needs Homebridge ${least} or later. This is ${have}.`,
+  matterStays: 'Everything stays in HomeKit for now.',
+  matterUnsaved: 'Not saved yet.',
+  matterWaiting: 'Saved. Waiting for Homebridge to restart.',
+  matterReady: 'Ready to be paired with a home app.',
+  matterIn: (n: number, homes: number) =>
+    `${many(n, 'accessory is', 'accessories are')} over Matter, in ${many(homes, 'home app', 'home apps')}.`,
+  matterStill: (n: number) => `${many(n, 'accessory is', 'accessories are')} still over Matter.`,
+  matterUnknown: 'This page can’t tell whether Matter is running. The Homebridge log can.',
+  matterAsk: 'Move all accessories to Matter?',
+  matterLoss: (n: number) =>
+    n === 0
+      ? 'None of your accessories are in the Home app yet, so nothing is lost.'
+      : `${the(n)} in HomeKit ${or(n, 'leaves it and arrives over Matter as a new one', 'leave it and arrive over Matter as new ones')}. Rooms, scenes and automations that use ${or(n, 'it', 'them')} have to be set up again, and adaptive lighting and the Eve history end. Going back to HomeKit later brings none of this back.`,
+  matterWhen: 'This happens once you save and restart Homebridge. After that you pair Matter with your home app, on this page.',
+  matterYes: 'Move to Matter',
+  backAsk: 'Go back to HomeKit?',
+  backLoss: (n: number) =>
+    `${the(n)} over Matter ${or(n, 'leaves your home app and comes back in HomeKit as a new one', 'leave your home app and come back in HomeKit as new ones')}. Rooms, scenes and automations have to be set up again. What ${or(n, 'it', 'they')} had in HomeKit before doesn’t return.`,
+  backWhen: 'This happens once you save and restart Homebridge.',
+  backYes: 'Back to HomeKit',
+  backAfter: (own: boolean) =>
+    `After the restart the accessories are in HomeKit, as new ones.${own ? ' The Matter bridge stays in your home app with nothing on it: remove it there.' : ''}`,
+  stays: (n: number) => `${many(n, 'accessory stays', 'accessories stay')} in HomeKit`,
+  staysWhy:
+    'Matter has nothing that warns of carbon dioxide, so a sensor that measures it stays where it is, with its other readings. Home apps without HomeKit don’t show it. To move the other readings, turn on “Each reading an accessory of its own” in the sensor’s settings.',
+  unlisted: (n: number) => `${many(n, 'accessory', 'accessories')} may not show up in Apple Home`,
+  unlistedKind: {
+    leak: 'water leak sensors',
+    smoke: 'smoke sensors',
+    co: 'carbon monoxide sensors',
+    fan: 'fans',
+    remote: 'remotes',
+  } satisfies Record<Unlisted, string>,
+  unlistedWhy: (kinds: string[]) => {
+    const text = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : `${kinds[0]}`;
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)} aren’t on Apple’s list of what the Home app supports over Matter. They move like the rest; whether the Home app shows them hasn’t been tried.`;
+  },
+  nowhere: 'HomeKit is off for this plugin’s child bridge',
+  nowhereWhy: (all: boolean) =>
+    `${all ? 'As long as the accessories are in HomeKit, they show' : 'What stays in HomeKit shows'} up nowhere. Turn HomeKit on again in the settings of that child bridge.`,
+  blocked: (own: boolean): string => (own ? 'Matter is off for this plugin’s child bridge' : 'Matter is off for Homebridge’s main bridge'),
+  blockedWhy: (own: boolean, over: number) =>
+    `${own ? '' : 'This plugin runs on it. Turn Matter on in the Homebridge settings, then restart Homebridge. '}${
+      over === 0
+        ? 'Until then everything stays in HomeKit and works as before.'
+        : `Otherwise ${the(over).toLowerCase()} over Matter ${or(over, 'comes back to HomeKit as a new one', 'come back to HomeKit as new ones')} at the next restart, without rooms and automations.`
+    }`,
+  matterTurnOn: 'Turn Matter on',
+  steps: 'What comes next',
+  stepSave: 'With the button at the end of this page.',
+  stepRestart: 'Restart Homebridge',
+  stepRestartWhy: 'This page goes on by itself once Homebridge is back. If it doesn’t, the Homebridge log says why.',
+  stepPair: 'Pair with your home app',
+  stepPairWhy:
+    'In your home app, add an accessory and scan this code, or type the number. All accessories come with it. If the app says the bridge isn’t certified, add it anyway.',
+  stepPairWait: 'The code isn’t there yet. It shows here once Homebridge has started with Matter.',
+  pairCode: 'Pairing code',
+  pairedHint: 'To use them in another home app as well, turn on pairing mode for the bridge in the first one.',
+  matterToPair: 'Matter is ready to be paired',
+  matterGo: 'Show',
 
   // Saving
   unsaved: 'Unsaved changes',
@@ -297,8 +368,12 @@ const en = {
     gone: (n: number) => `${many(n, 'accessory', 'accessories')} will leave the Home app`,
     kind: (n: number) => `${many(n, 'accessory', 'accessories')} will become a different kind`,
     renamed: (n: number) => `${many(n, 'accessory', 'accessories')} renamed`,
+    toMatter: (n: number) => `${many(n, 'accessory', 'accessories')} will move from HomeKit to Matter`,
+    toHomeKit: (n: number) => `${many(n, 'accessory', 'accessories')} will come back from Matter to HomeKit`,
     other: 'Settings changed',
   },
+  movesBreak: (n: number) =>
+    `${or(n, 'It arrives as a new accessory: its', 'They arrive as new accessories: their')} rooms, scenes and automations have to be set up again after the restart.`,
   breaks: (n: number) =>
     `${n === 1 ? 'An accessory that is' : `${n} accessories that are`} in the Home app now will change kind or leave. Automations and scenes that use ${n === 1 ? 'it' : 'them'} have to be set up again after the restart:`,
   others: (n: number) => `and ${n} more`,
@@ -566,6 +641,65 @@ const zh: Strings = {
   history: '替 Eve App 保留溫濕度紀錄',
   historyHelp: '每個溫濕度感測器每十分鐘記一筆，保留四週，Eve App 會畫成曲線圖。「家庭」App 看不到這些紀錄。',
   historyKept: '已經記下的紀錄會留著。',
+  historyMatter: '走 Matter 的配件沒有紀錄，只有留在 HomeKit 的感測器有。',
+
+  matter: '改用 Matter，不用 HomeKit（測試版）',
+  matterHelp: '所有配件一起改走 Matter，Apple 以外的智慧家庭 App 也能用。它們的房間、場景和自動化要重新設定。',
+  matterNeeds: (least, have) => `需要 Homebridge ${least} 以上，現在是 ${have}。`,
+  matterStays: '目前全部留在 HomeKit。',
+  matterUnsaved: '還沒儲存。',
+  matterWaiting: '已儲存，等 Homebridge 重新啟動。',
+  matterReady: '可以和智慧家庭 App 配對了。',
+  matterIn: (n, homes) => `${n} 個配件走 Matter，已加入 ${homes} 個智慧家庭 App。`,
+  matterStill: (n) => `還有 ${n} 個配件走 Matter。`,
+  matterUnknown: '這一頁看不出 Matter 有沒有在運作，請看 Homebridge 的記錄。',
+  matterAsk: '把所有配件改走 Matter？',
+  matterLoss: (n) =>
+    n === 0
+      ? '配件都還沒進到「家庭」App，不會失去任何東西。'
+      : `HomeKit 裡的 ${n} 個配件會離開 HomeKit，改由 Matter 重新出現，是全新的配件。用到它們的房間、場景和自動化要重新設定，適應性照明和 Eve 的紀錄也會中斷。之後切回 HomeKit，這些也不會回來。`,
+  matterWhen: '儲存並重新啟動 Homebridge 之後才會發生。接著在這一頁把 Matter 和你的智慧家庭 App 配對。',
+  matterYes: '改走 Matter',
+  backAsk: '切回 HomeKit？',
+  backLoss: (n) =>
+    `走 Matter 的 ${n} 個配件會從智慧家庭 App 消失，回到 HomeKit 時是全新的配件。房間、場景和自動化要重新設定；它們以前在 HomeKit 裡的設定不會回來。`,
+  backWhen: '儲存並重新啟動 Homebridge 之後才會發生。',
+  backYes: '切回 HomeKit',
+  backAfter: (own) => `重新啟動之後，配件回到 HomeKit，是全新的配件。${own ? 'Matter 的橋接還留在智慧家庭 App 裡，上面沒有東西，請在那裡移除。' : ''}`,
+  stays: (n) => `${n} 個配件留在 HomeKit`,
+  staysWhy:
+    'Matter 沒有二氧化碳過高的警示，所以量二氧化碳的感測器整個留在原處，連同它其他的讀數。沒有 HomeKit 的智慧家庭 App 看不到它。想讓其他讀數過去，在那個感測器的設定打開「每個讀數各自一個配件」。',
+  unlisted: (n) => `${n} 個配件可能不會出現在 Apple 的「家庭」App`,
+  unlistedKind: {
+    leak: '漏水感測器',
+    smoke: '煙霧感測器',
+    co: '一氧化碳感測器',
+    fan: '風扇',
+    remote: '遙控器',
+  },
+  unlistedWhy: (kinds) =>
+    `${kinds.join('、')}不在 Apple 列出的、「家庭」App 透過 Matter 支援的配件裡。它們一樣會過去，但「家庭」App 會不會顯示，還沒有實際試過。`,
+  nowhere: '這個外掛的子橋接關掉了 HomeKit',
+  nowhereWhy: (all) => `${all ? '配件還在 HomeKit 的期間' : '留在 HomeKit 的配件'}，哪裡都看不到。請在那個子橋接的設定裡把 HomeKit 打開。`,
+  blocked: (own) => (own ? '這個外掛的子橋接沒有開 Matter' : 'Homebridge 的主橋接沒有開 Matter'),
+  blockedWhy: (own, over) =>
+    `${own ? '' : '這個外掛在主橋接上執行。請在 Homebridge 的設定裡打開 Matter，再重新啟動 Homebridge。'}${
+      over === 0
+        ? '在那之前全部留在 HomeKit，和原來一樣可以用。'
+        : `不然下次重新啟動時，走 Matter 的 ${over} 個配件會回到 HomeKit，是全新的配件，房間和自動化都不會跟著回來。`
+    }`,
+  matterTurnOn: '打開 Matter',
+  steps: '接下來',
+  stepSave: '用這一頁最後的「儲存」。',
+  stepRestart: '重新啟動 Homebridge',
+  stepRestartWhy: 'Homebridge 回來之後，這一頁會自己往下走。沒有的話，原因在 Homebridge 的記錄裡。',
+  stepPair: '和智慧家庭 App 配對',
+  stepPairWhy: '在智慧家庭 App 加入配件，掃描這個條碼，或輸入這組數字。所有配件會一起加入。App 說這個橋接沒有經過認證的話，照樣加入。',
+  stepPairWait: '配對碼還沒出來。Homebridge 帶著 Matter 啟動之後，會顯示在這裡。',
+  pairCode: '配對碼',
+  pairedHint: '想在另一個智慧家庭 App 也使用，請在第一個 App 裡替這個橋接開啟配對模式。',
+  matterToPair: 'Matter 可以配對了',
+  matterGo: '查看',
 
   unsaved: '還沒儲存的變更',
   did: {
@@ -575,8 +709,11 @@ const zh: Strings = {
     gone: (n) => `${n} 個配件會從「家庭」App 消失`,
     kind: (n) => `${n} 個配件會換種類`,
     renamed: (n) => `${n} 個配件改名`,
+    toMatter: (n) => `${n} 個配件會從 HomeKit 改走 Matter`,
+    toHomeKit: (n) => `${n} 個配件會從 Matter 回到 HomeKit`,
     other: '設定有變更',
   },
+  movesBreak: () => '過去之後是全新的配件：重新啟動之後，房間、場景和自動化要重新設定。',
   breaks: (n) => `有 ${n} 個已經在「家庭」App 的配件會換種類或消失。重新啟動之後，用到它們的自動化和場景要重新設定：`,
   others: (n) => `還有 ${n} 個`,
   save: '儲存',

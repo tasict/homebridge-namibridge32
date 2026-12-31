@@ -32,7 +32,10 @@ export function missingInMatter({ readings }: Pick<Thing, 'readings'>): ReadingK
 }
 
 /** What of a thing the Home app may not show over Matter, by Apple's own list. */
-export function unlistedByApple({ type, readings }: Pick<Thing, 'type' | 'readings'>): Array<ReadingKind | 'fan'> {
+export function unlistedByApple({ type, readings }: Pick<Thing, 'type' | 'readings'>): Array<ReadingKind | 'fan' | 'remote'> {
+  if (type === 'buttons') {
+    return ['remote'];
+  }
   return type === 'fan' ? ['fan'] : [...new Set((readings ?? []).map((r) => r.kind).filter((kind) => UNLISTED.has(kind)))];
 }
 
