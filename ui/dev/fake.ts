@@ -505,6 +505,10 @@ export function fakeApi(options: FakeOptions): FakeApi {
       }
       return stored ?? storedBy(settings, bridges.map((b) => b.bridge));
     },
+    async matter() {
+      await wait(200);
+      return { homebridge: '2.6.0', own: false, on: false, over: [] };
+    },
     async change(next) {
       staged = next;
       log.changed.push(next);

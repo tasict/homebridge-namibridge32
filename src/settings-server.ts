@@ -1,8 +1,14 @@
 // What the settings page asks for (ui/src/api.ts). homebridge-ui/server.js
 // hands its requests on to here. Nothing in here throws at the page: what went
 // wrong is part of the answer, so that the page can say it in its own words.
+import fs from 'node:fs';
+import path from 'node:path';
+
+import QRCode from 'qrcode';
+
 import { BridgeClient, ClientError } from './bridge/client.js';
 import { findBridges, type Found, type Listen } from './bridge/discovery.js';
+import { PLATFORM_NAME, PLUGIN_NAME } from './model/settings.js';
 import type { WireDevice, WireInfo, WireList } from './model/wire.js';
 import { readSnapshot } from './store.js';
 
@@ -159,4 +165,67 @@ export async function news(at: At): Promise<NewsResult> {
     await drop(key);
     return failureOf(error);
   }
+}
+
+export interface MatterState {
+  /** The plugin runs on a bridge of its own (a child bridge), not on Homebridge's main one. */
+  own: boolean;
+  /** Matter is on for that bridge, by what is in config.json now. */
+  on: boolean;
+  /** The things that were over Matter when Homebridge stored them last, by their ids. */
+  over: string[];
+  /** There from the first start of that bridge with Matter on. */
+  pairing?: {
+    /** To be typed in, as `1234-567-8901`. */
+    code: string;
+    /** To be scanned: an `<svg>` of black modules without any margin. */
+    qr: string;
+    /** How many home apps it is paired with. */
+    homes: number;
+  };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** Undefined when it isn't there or can't be read. */
+function json(...at: string[]): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(...at), 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Homebridge takes `true` as well as settings that don't say `"enabled": false`. */
+function isOn(matter: unknown): boolean {
+  return matter === true || (isRecord(matter) && matter.enabled !== false);
+}
+
+/** How Homebridge stands with Matter on the bridge this plugin runs on. */
+export async function matter(storage: string, configFile: string): Promise<MatterState> {
+  const config = json(configFile);
+  const { bridge, platforms } = isRecord(config) ? config : {};
+  const block = (Array.isArray(platforms) ? (platforms as unknown[]) : [])
+    .filter(isRecord)
+    .find((one) => one.platform === PLATFORM_NAME || one.platform === `${PLUGIN_NAME}.${PLATFORM_NAME}`);
+  const child = isRecord(block?._bridge) ? block._bridge : undefined;
+  const mine = child ?? (isRecord(bridge) ? bridge : {});
+  const folder = path.join(storage, 'matter', String(mine.username ?? '').replace(/[^0-9A-F]/gi, '').toUpperCase());
+
+  const stored = json(folder, 'accessories.json');
+  const over = (Array.isArray(stored) ? (stored as unknown[]) : [])
+    .filter(isRecord)
+    .filter((one) => one.plugin === PLUGIN_NAME)
+    .flatMap(({ context }) => (isRecord(context) && isRecord(context.thing) && typeof context.thing.id === 'string' ? [context.thing.id] : []));
+
+  const state: MatterState = { own: child !== undefined, on: isOn(mine.matter), over };
+  const pairing = json(folder, 'commissioning.json');
+  if (isRecord(pairing) && typeof pairing.qrCode === 'string' && typeof pairing.manualPairingCode === 'string') {
+    state.pairing = {
+      code: pairing.manualPairingCode,
+      qr: await QRCode.toString(pairing.qrCode, { type: 'svg', margin: 0 }),
+      homes: typeof pairing.fabricCount === 'number' ? pairing.fabricCount : Number(pairing.commissioned === true),
+    };
+  }
+  return state;
 }

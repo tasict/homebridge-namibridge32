@@ -2,7 +2,7 @@
 import '@homebridge/plugin-ui-utils/ui.interface';
 
 import { PLATFORM_NAME, type Settings } from '../../src/model/settings.js';
-import type { Api, FoundBridge, NewsResult, ReadResult } from './api.js';
+import type { Api, FoundBridge, MatterState, NewsResult, ReadResult } from './api.js';
 import { storedOf } from './logic/changes.js';
 
 export function realApi(): Api {
@@ -52,6 +52,17 @@ export function realApi(): Api {
       // that can't read its cache says so: both leave the page to its guess.
       try {
         return typeof hb.getCachedAccessories === 'function' ? storedOf(await hb.getCachedAccessories()) : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+
+    async matter() {
+      try {
+        const state = (await hb.request('/matter')) as Omit<MatterState, 'homebridge'>;
+        // It is there, though the type of plugin-ui-utils doesn't have it
+        const env = hb.serverEnv?.env as { homebridgeVersion?: string } | undefined;
+        return { homebridge: env?.homebridgeVersion ?? '', ...state };
       } catch {
         return undefined;
       }

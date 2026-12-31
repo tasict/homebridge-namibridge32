@@ -77,6 +77,30 @@ export interface StoredThing {
   bridge?: string;
 }
 
+/** How Homebridge stands with Matter on the bridge this plugin runs on. */
+export interface MatterState {
+  /**
+   * Homebridge's version, or '' if nobody says. Matter needs MATTER_HOMEBRIDGE
+   * (src/model/matter.ts) at least.
+   */
+  homebridge: string;
+  /** The plugin runs on a bridge of its own (a child bridge), not on Homebridge's main one. */
+  own: boolean;
+  /** Matter is on for that bridge, by what is in config.json now. */
+  on: boolean;
+  /** The things over Matter by Homebridge's word, by id. It changes with a restart of Homebridge. */
+  over: string[];
+  /** There from the first start of that bridge with Matter on. */
+  pairing?: {
+    /** To be typed in, as `1234-567-8901`. */
+    code: string;
+    /** To be scanned: an `<svg>` of black modules without any margin. */
+    qr: string;
+    /** How many home apps it is paired with. */
+    homes: number;
+  };
+}
+
 export interface Api {
   /**
    * Listens on the network for some four seconds. `onFound` is called for each
@@ -96,6 +120,8 @@ export interface Api {
    * tell, and the page has to go by the saved settings.
    */
   accessories(): Promise<StoredThing[] | undefined>;
+  /** Undefined when nobody can tell. It is cheap to ask again, to see a restart or a pairing happen. */
+  matter(): Promise<MatterState | undefined>;
   /** Hands the block to the Homebridge UI, which enables its Save button. */
   change(settings: Settings): Promise<void>;
   /** Writes config.json. It counts from the next start of Homebridge. */

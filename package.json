@@ -21,11 +21,13 @@
   "keywords": [
     "homebridge-plugin",
     "supports-hap",
+    "supports-matter",
     "namibridge32",
     "zigbee",
     "bluetooth",
     "tuya",
-    "homekit"
+    "homekit",
+    "matter"
   ],
   "author": "tasict",
   "license": "Apache-2.0",
@@ -48,12 +50,14 @@
   ],
   "dependencies": {
     "@homebridge/plugin-ui-utils": "^2.3.1",
-    "bonjour-service": "^1.4.4"
+    "bonjour-service": "^1.4.4",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@homebridge/hap-nodejs": "^2.3.1",
     "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.5",
     "eslint": "^10.17.0",
     "homebridge": "^2.6.0",
     "preact": "^11.3.0",

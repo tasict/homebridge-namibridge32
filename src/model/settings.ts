@@ -47,6 +47,13 @@ export interface DeviceSetting {
   split?: boolean;
 }
 
+/** The bridge of its own that the plugin runs on, if it has one. Made and kept by Homebridge. */
+export interface ChildBridge {
+  matter?: boolean | { enabled?: boolean };
+  hap?: boolean | { enabled?: boolean };
+  [other: string]: unknown;
+}
+
 export interface Settings {
   platform: string;
   name?: string;
@@ -59,4 +66,5 @@ export interface Settings {
   matter?: boolean;
   accessories?: AccessorySetting[];
   devices?: DeviceSetting[];
+  _bridge?: ChildBridge;
 }
