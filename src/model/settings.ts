@@ -55,6 +55,8 @@ export interface Settings {
   addNew?: boolean;
   /** True: temperature and humidity are kept for the Eve app to show. */
   history?: boolean;
+  /** True: the accessories are in Matter instead of HomeKit, all that can be. */
+  matter?: boolean;
   accessories?: AccessorySetting[];
   devices?: DeviceSetting[];
 }

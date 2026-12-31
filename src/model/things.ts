@@ -444,3 +444,10 @@ export function thingsOf(devices: WireDevice[], settings: Pick<Settings, 'access
   }
   return things;
 }
+
+/** Whether a thing shows anything of the devices in `changed`. */
+export function touches(thing: Thing, changed: Set<string>): boolean {
+  return [thing.device, thing.power?.dev, thing.dimmer?.dev, thing.white?.dev, thing.colour?.dev].some(
+    (dev) => dev !== undefined && changed.has(dev),
+  );
+}

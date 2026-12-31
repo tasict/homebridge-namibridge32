@@ -42,4 +42,10 @@ export class Aim {
     this.orders.later(CURTAIN_MS + 50, this.refresh);
     this.refresh();
   }
+
+  async stop(): Promise<void> {
+    await this.orders.carryOut([{ ref: this.cover, cmd: 'ShutterStop', v: [], expect: {} }]);
+    this.aim = undefined;
+    this.refresh();
+  }
 }

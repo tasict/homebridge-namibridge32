@@ -7,7 +7,7 @@
 // only then the bridges are asked.
 import { createRequire } from 'node:module';
 
-import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
+import type { API, DynamicPlatformPlugin, Logging, MatterAccessory, PlatformAccessory, PlatformConfig } from 'homebridge';
 
 import { ClientError } from './bridge/client.js';
 import { CommandLine } from './bridge/commands.js';
@@ -17,8 +17,10 @@ import { BridgeWatch, WrongBridge } from './bridge/watch.js';
 import type { Source } from './device/source.js';
 import { ThingAccessory, type AccessoryContext } from './hap/accessory.js';
 import { ClimateHistory } from './hap/history.js';
+import { MatterSide, noMatter } from './matter/side.js';
+import { missingInMatter } from './model/matter.js';
 import { PLATFORM_NAME, PLUGIN_NAME, type BridgeSetting, type Settings } from './model/settings.js';
-import { thingsOf, type Thing } from './model/things.js';
+import { thingsOf, touches, type Thing } from './model/things.js';
 import type { WireDevice, WirePress } from './model/wire.js';
 import { historyStore, readSnapshot, writeSnapshot } from './store.js';
 
@@ -31,6 +33,17 @@ const STORE_MS = 3000;
 const MINUTE_MS = 60_000;
 
 type Accessory = PlatformAccessory<AccessoryContext>;
+type Wanted = Map<string, { thing: Thing; connection: Connection }>;
+
+/** In the place of a bridge nobody can ask: whatever it is asked, there is no answer. */
+const NOBODY: Source = {
+  settled: async () => undefined,
+  reachable: () => false,
+  value: () => undefined,
+  battery: () => undefined,
+  device: () => undefined,
+  send: () => Promise.reject(new ClientError('no_answer')),
+};
 
 /** One bridge of the settings with all that belongs to it. */
 class Connection implements Source {
@@ -111,6 +124,11 @@ function listsAreFine(settings: Settings, log: Logging): boolean {
       fine = false;
     }
   }
+  const matter: unknown = settings.matter ?? false;
+  if (typeof matter !== 'boolean') {
+    log.error('"matter" in the settings has to be true or false. Until it is, all accessories stay as they were.');
+    fine = false;
+  }
   return fine;
 }
 
@@ -127,6 +145,9 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
   /** False when nobody can tell from the settings what the accessories should be. */
   private readonly readable: boolean;
   private storing: NodeJS.Timeout | undefined;
+  /** Undefined where Homebridge has no Matter for us. */
+  private readonly matter: MatterSide | undefined;
+  private readonly noMatter: string | undefined;
 
   constructor(
     private readonly log: Logging,
@@ -140,6 +161,8 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
     for (const setting of bridges) {
       this.connections.set(setting.id, new Connection(setting, api.user.storagePath()));
     }
+    this.noMatter = noMatter(api);
+    this.matter = this.noMatter === undefined ? new MatterSide(api, log, VERSION) : undefined;
     api.on('didFinishLaunching', () => this.launch());
     api.on('shutdown', () => this.shutdown());
   }
@@ -148,9 +171,17 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
     this.cached.set(accessory.UUID, accessory as unknown as Accessory);
   }
 
+  /** The same for those over Matter. */
+  configureMatterAccessory(accessory: MatterAccessory): void {
+    this.matter?.configure(accessory);
+  }
+
   private launch(): void {
     for (const connection of this.connections.values()) {
       connection.home.forget();
+    }
+    if (this.settings.matter === true && !this.matter) {
+      this.log.warn(`The settings ask for Matter, but ${this.noMatter}. The accessories are in HomeKit until then.`);
     }
     this.sync();
     if (this.connections.size === 0) {
@@ -245,7 +276,7 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
   }
 
   /** The things of all bridges; of a device on two of them, where it was heard last. */
-  private wanted(): Map<string, { thing: Thing; connection: Connection }> {
+  private wanted(): Wanted {
     if (!this.readable) {
       return this.asTheyWere();
     }
@@ -262,7 +293,7 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
         }
       }
     }
-    const wanted = new Map<string, { thing: Thing; connection: Connection }>();
+    const wanted: Wanted = new Map();
     for (const connection of this.connections.values()) {
       const devices = connection.home.devices().filter((d) => where.get(d.ieee)?.connection === connection);
       for (const thing of thingsOf(devices, this.settings)) {
@@ -285,8 +316,8 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
    * The accessories there are, unchanged. Made by the defaults instead, a
    * switch that is shown as a light would lose its service and automations.
    */
-  private asTheyWere(): Map<string, { thing: Thing; connection: Connection }> {
-    const same = new Map<string, { thing: Thing; connection: Connection }>();
+  private asTheyWere(): Wanted {
+    const same: Wanted = new Map();
     for (const [uuid, { context }] of this.cached) {
       const connection = this.connections.get(context.bridge);
       if (context.thing && connection) {
@@ -306,10 +337,14 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
   /** Makes the accessories what the devices and the settings say. */
   private sync(): void {
     const wanted = this.wanted();
+    const matter = this.overMatter(wanted);
     const fresh: Accessory[] = [];
     const updated: Accessory[] = [];
 
     for (const [uuid, { thing, connection }] of wanted) {
+      if (matter.has(uuid) && !this.cached.has(uuid)) {
+        continue; // One that is in HomeKit stays until it has arrived in Matter
+      }
       const before = this.things.get(uuid);
       if (before && JSON.stringify(before.thing) === JSON.stringify(thing) && before.accessory.context.bridge === connection.setting.id) {
         continue;
@@ -335,7 +370,7 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
       if (wanted.has(uuid)) {
         continue;
       }
-      if (this.mayGo(accessory)) {
+      if (this.mayGo(accessory.context.bridge)) {
         gone.push(accessory);
       } else if (!this.things.has(uuid)) {
         this.standIn(accessory);
@@ -359,8 +394,58 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, gone as unknown as PlatformAccessory[]);
     }
     if (fresh.length || gone.length) {
-      this.log.info(`${wanted.size} accessories (${fresh.length} new, ${gone.length} removed).`);
+      this.log.info(`${this.things.size} accessories (${fresh.length} new, ${gone.length} removed).`);
     }
+    this.syncMatter(wanted, matter);
+  }
+
+  /** Those that are to be over Matter instead of HomeKit. */
+  private overMatter(wanted: Wanted): Wanted {
+    const all = this.matter && this.readable && this.settings.matter === true ? [...wanted] : [];
+    return new Map(all.filter(([, { thing }]) => missingInMatter(thing).length === 0));
+  }
+
+  private syncMatter(wanted: Wanted, matter: Wanted): void {
+    if (!this.matter) {
+      return;
+    }
+    if (!this.readable) {
+      // As they were, here too
+      const known = this.matter.known().map(({ thing, bridge }) => ({ thing, bridge, source: this.connections.get(bridge) ?? NOBODY }));
+      void this.matter.sync({ wanted: known, mayGo: () => false, arrived: () => undefined });
+      return;
+    }
+    const inHomeKit = new Set([...wanted].filter(([uuid]) => !matter.has(uuid)).map(([, { thing }]) => thing.id));
+    const uuids = new Map([...matter].map(([uuid, { thing }]) => [thing.id, uuid]));
+    void this.matter.sync({
+      wanted: [...matter.values()].map(({ thing, connection }) => ({ thing, bridge: connection.setting.id, source: connection })),
+      mayGo: ({ thing, bridge }) => inHomeKit.has(thing.id) || this.mayGo(bridge),
+      arrived: (things) => this.leaveHomeKit(things.map((thing) => uuids.get(thing.id)!)),
+    });
+  }
+
+  /**
+   * Takes accessories out of HomeKit that are over Matter by now. Not before:
+   * their rooms and automations are lost with this, and without Matter
+   * nothing would be left of them. Their history stays on the disk.
+   */
+  private leaveHomeKit(uuids: string[]): void {
+    const leaving = uuids.flatMap((uuid) => this.cached.get(uuid) ?? []);
+    if (leaving.length === 0) {
+      return;
+    }
+    for (const { UUID } of leaving) {
+      const one = this.things.get(UUID);
+      if (one) {
+        this.guard(one, () => this.histories.get(UUID)?.save());
+        one.stop();
+      }
+      this.things.delete(UUID);
+      this.cached.delete(UUID);
+      this.histories.delete(UUID);
+    }
+    this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, leaving as unknown as PlatformAccessory[]);
+    this.log.info(`${leaving.length} accessories are over Matter now and have left HomeKit.`);
   }
 
   private build(accessory: Accessory, thing: Thing, source: Source & { setting?: BridgeSetting }): void {
@@ -379,11 +464,11 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
    * it, so only when it is known why: not while a bridge of the settings has
    * never told us its devices, or a setting can't be read.
    */
-  private mayGo(accessory: Accessory): boolean {
+  private mayGo(bridge: string): boolean {
     if (!this.sure) {
       return false;
     }
-    const connection = this.connections.get(accessory.context.bridge);
+    const connection = this.connections.get(bridge);
     return !connection || connection.home.remembered.size > 0;
   }
 
@@ -391,14 +476,7 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
   private standIn(accessory: Accessory): void {
     const { thing } = accessory.context;
     if (thing) {
-      this.build(accessory, thing, {
-        settled: async () => undefined,
-        reachable: () => false,
-        value: () => undefined,
-        battery: () => undefined,
-        device: () => undefined,
-        send: () => Promise.reject(new ClientError('no_answer')),
-      });
+      this.build(accessory, thing, NOBODY);
     }
   }
 
@@ -408,6 +486,7 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
         one.refresh();
       }
     }
+    this.matter?.refresh(connection.setting.id, changed);
   }
 
   private press(connection: Connection, { dev, ep, press }: WirePress): void {
@@ -416,6 +495,7 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
         one.press({ dev, ep }, press);
       }
     }
+    this.matter?.press(connection.setting.id, { dev, ep }, press);
   }
 
   private store(): void {
@@ -443,14 +523,9 @@ export class NamiBridgePlatform implements DynamicPlatformPlugin {
       this.guard(one, () => this.histories.get(uuid)?.save());
       one.stop();
     }
+    this.matter?.stop();
     for (const { watch } of this.connections.values()) {
       void watch.stop();
     }
   }
-}
-
-function touches(thing: Thing, changed: Set<string>): boolean {
-  return [thing.device, thing.power?.dev, thing.dimmer?.dev, thing.white?.dev, thing.colour?.dev].some(
-    (dev) => dev !== undefined && changed.has(dev),
-  );
 }

@@ -8,6 +8,17 @@ import type { Source } from './source.js';
 /** So long what was asked for is shown, until the device has said it did it. */
 const ASKED_MS = 6000;
 
+/** Whether a device did what it was asked for. Levels are rounded on their way; on and off are not. */
+function done(attr: string, asked: number, said: number): boolean {
+  if (attr === 'Power') {
+    return said === asked;
+  }
+  if (attr === 'ColorMode') {
+    return (said === 2) === (asked === 2); // white, or one of two ways to say a colour
+  }
+  return Math.abs(said - asked) <= 1;
+}
+
 export class Orders {
   /** What was asked for and hasn't been confirmed, by `dev/ep/attr`. */
   private readonly asked = new Map<string, { value: number; until: number }>();
@@ -33,7 +44,7 @@ export class Orders {
     for (const [key, { value, until }] of this.asked) {
       const [dev, ep, attr] = key.split('/');
       const said = this.source.value({ dev, ep: Number(ep) }, attr);
-      if (now >= until || (said !== undefined && Math.abs(said - value) <= 1)) {
+      if (now >= until || (said !== undefined && done(attr, value, said))) {
         this.asked.delete(key);
       }
     }

@@ -13,6 +13,7 @@ import {
   lamp,
   LEAK,
   leak,
+  PLUG,
   RADAR,
   radar,
   REMOTE,
@@ -83,6 +84,15 @@ describe('the accessories', () => {
     expect(await home.read('Study', S.OccupancySensor, C.OccupancyDetected)).toBe(1);
     bridge.set(SWITCH, 1, { Power: 0 });
     await until(() => home.shown('Hall', S.Switch, C.On) === false);
+  });
+
+  it("don't jump back while a device takes its time", async () => {
+    await begin();
+    bridge.obeys = false;
+    expect(await home.write('Desk plug', S.Outlet, C.On, false)).toBe('ok');
+    bridge.set(PLUG, 1, { ActivePower: 47 }); // other news, which doesn't say that it is off
+    await pause(200);
+    expect(home.shown('Desk plug', S.Outlet, C.On)).toBe(false);
   });
 
   it('pass presses on', async () => {
