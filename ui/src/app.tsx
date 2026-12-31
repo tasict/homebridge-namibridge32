@@ -158,6 +158,7 @@ export function App({ api }: { api: Api }) {
     if (overWas.current !== undefined && overWas.current !== over) {
       // Homebridge has started again, and HomeKit has other accessories than before
       void (async () => api.accessories())().then(setStored, () => undefined);
+      setSave((was) => (was.kind === 'saved' ? { kind: 'idle' } : was));
     }
     overWas.current = over;
   };

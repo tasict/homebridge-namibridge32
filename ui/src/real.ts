@@ -7,8 +7,11 @@ import { storedOf } from './logic/changes.js';
 
 export function realApi(): Api {
   const hb = window.homebridge;
-  /** The other blocks of this plugin, if config.json has several: they are kept. */
+  /** The other blocks of this plugin, if config.json has several: they are kept, and in their places. */
   let others: Record<string, unknown>[] = [];
+  let place = 0;
+  /** All that has been in our block since the page was opened. */
+  const members = new Set<string>();
 
   return {
     async find(onFound) {
@@ -44,6 +47,8 @@ export function realApi(): Api {
       const list = Array.isArray(blocks) ? blocks : [];
       const own = list.find((block) => block.platform === PLATFORM_NAME) ?? list[0];
       others = list.filter((block) => block !== own);
+      place = Math.max(0, list.indexOf(own));
+      Object.keys(own ?? {}).forEach((key) => members.add(key));
       return own as Settings | undefined;
     },
 
@@ -69,7 +74,13 @@ export function realApi(): Api {
     },
 
     async change(settings) {
-      await hb.updatePluginConfig([settings as unknown as Record<string, unknown>, ...others]);
+      // The Homebridge UI lays each block over the one it has at that place. What
+      // is only left out would stay, so all that has gone is said to be undefined.
+      Object.keys(settings).forEach((key) => members.add(key));
+      const block: Record<string, unknown> = Object.fromEntries([...members].map((key) => [key, undefined]));
+      const blocks = [...others];
+      blocks.splice(place, 0, Object.assign(block, settings));
+      await hb.updatePluginConfig(blocks);
     },
 
     async save() {

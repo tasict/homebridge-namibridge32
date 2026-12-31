@@ -10,6 +10,9 @@
 
 ### Fixed
 
+- The settings page couldn't turn anything off for good: what goes back to its
+  default, such as the history for the Eve app, was on again after saving. The
+  Homebridge UI keeps what a page only leaves out.
 - A switch or lamp could jump back for a moment after a command, when the
   device told of something else before it had done what was asked.
 
