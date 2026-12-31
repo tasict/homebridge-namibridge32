@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planLight, type LightNow, type LightWish } from '../src/hap/plan.js';
+import { planLight, type LightNow, type LightWish } from '../src/device/plan.js';
 import { WhiteWatch } from '../src/hap/white.js';
 import { thingsOf } from '../src/model/things.js';
 import { COLOUR_LAMP, colourLamp, LAMP, lamp, SWITCH, wallSwitch } from './fake-bridge.js';

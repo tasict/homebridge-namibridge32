@@ -10,23 +10,15 @@ import type {
   WithUUID,
 } from 'homebridge';
 
+import { Aim } from '../device/aim.js';
+import { Dusk } from '../device/dusk.js';
+import { Orders } from '../device/orders.js';
+import type { Source } from '../device/source.js';
 import type { Reading, Ref, Thing } from '../model/things.js';
-import { clamp, degreesOf, hueSatOfXy, openOf, percentOf, PRESS } from '../model/values.js';
-import type { WireDevice } from '../model/wire.js';
+import { clamp, degreesOf, hueSatOfXy, percentOf, PRESS } from '../model/values.js';
 import type { ClimateHistory } from './history.js';
-import { planLight, type LightWish, type Step } from './plan.js';
+import { planLight, type LightWish, type Step } from '../device/plan.js';
 import { WhiteWatch } from './white.js';
-
-/** What an accessory needs of the bridge its device is on. */
-export interface Source {
-  /** Resolves with the bridge's first answer, or when it takes too long. */
-  settled(): Promise<void>;
-  reachable(dev: string): boolean;
-  value(ref: Ref, attr: string): number | undefined;
-  battery(dev: string): number | undefined;
-  device(dev: string): WireDevice | undefined;
-  send(ref: Ref, cmd: string, v: number[]): Promise<void>;
-}
 
 export interface AccessoryContext {
   /** Enough to build it again without a bridge or a settings file. */
@@ -37,20 +29,10 @@ export interface AccessoryContext {
 type ServiceType = WithUUID<typeof Service>;
 type CharacteristicType = WithUUID<new () => Characteristic>;
 
-/** So long what was asked for is shown, until the device has said it did it. */
-const ASKED_MS = 6000;
-const CURTAIN_MS = 90_000;
 /** Wishes that come together are one: a scene sets several things of a lamp. */
 const TOGETHER_MS = 10;
 const LOW_BATTERY = 20;
 const CO2_HIGH = 1000;
-/**
- * A sensor tells of somebody and of the light in two messages, in no known
- * order. So long the light has time to follow, or a room in daylight would
- * count as dark for a moment, by what the light was the night before.
- */
-const LIGHT_FOLLOWS_MS = 1200;
-
 interface Shown {
   service: Service;
   type: CharacteristicType;
@@ -62,18 +44,14 @@ export class ThingAccessory {
   private readonly shown: Shown[] = [];
   private readonly buttons = new Map<number, Service>();
   private readonly wanted = new Set<Service>();
-  /** What was asked for and hasn't been confirmed, by `dev/ep/attr`. */
-  private readonly asked = new Map<string, { value: number; until: number }>();
+  private readonly orders: Orders;
+  private readonly dusk: Dusk;
   private wish: LightWish | undefined;
   private granted: Promise<void> | undefined;
   private adaptive: AdaptiveLightingController | undefined;
   /** The white HomeKit asked for last. */
   private lastWhite: number | undefined;
   private readonly whiteWatch = new WhiteWatch();
-  /** What sensors that count only in the dark said last, and until when the light may still follow. */
-  private readonly presence = new Map<string, { value: number | undefined; until: number }>();
-  private curtainAim: { value: number; until: number } | undefined;
-  private timers = new Set<NodeJS.Timeout>();
 
   constructor(
     private readonly api: API,
@@ -86,6 +64,9 @@ export class ThingAccessory {
     /** Given where the thing has one. */
     private readonly history?: ClimateHistory,
   ) {
+    const refresh = () => this.refresh();
+    this.orders = new Orders(source, refresh);
+    this.dusk = new Dusk(this.orders, refresh);
     this.adaptive = before?.adaptive;
     this.lastWhite = before?.lastWhite;
     this.hap = api.hap;
@@ -133,7 +114,7 @@ export class ThingAccessory {
 
   /** Shows what is known now. Cheap: HomeKit hears of differences only. */
   refresh(): void {
-    this.settleAsked();
+    this.orders.settle();
     for (const { service, type, read } of this.shown) {
       const value = read();
       if (value === undefined) {
@@ -163,8 +144,7 @@ export class ThingAccessory {
   }
 
   stop(): void {
-    this.timers.forEach(clearTimeout);
-    this.timers.clear();
+    this.orders.stop();
   }
 
   // ---- Building ------------------------------------------------------------
@@ -229,52 +209,17 @@ export class ThingAccessory {
   // ---- What it says and what was asked of it ---------------------------------
 
   private value(ref: Ref | undefined, attr: string): number | undefined {
-    if (!ref || !this.source.reachable(ref.dev)) {
-      return undefined;
-    }
-    return this.asked.get(`${ref.dev}/${ref.ep}/${attr}`)?.value ?? this.source.value(ref, attr);
-  }
-
-  private settleAsked(): void {
-    const now = Date.now();
-    for (const [key, { value, until }] of this.asked) {
-      const [dev, ep, attr] = key.split('/');
-      const said = this.source.value({ dev, ep: Number(ep) }, attr);
-      if (now >= until || (said !== undefined && Math.abs(said - value) <= 1)) {
-        this.asked.delete(key);
-      }
-    }
-  }
-
-  private later(ms: number, what: () => void): void {
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      what();
-    }, ms);
-    this.timers.add(timer);
+    return this.orders.value(ref, attr);
   }
 
   private async carryOut(steps: Step[]): Promise<void> {
-    const until = Date.now() + ASKED_MS;
-    for (const { ref, expect } of steps) {
-      for (const [attr, value] of Object.entries(expect)) {
-        this.asked.set(`${ref.dev}/${ref.ep}/${attr}`, { value, until });
-      }
-    }
+    await this.orThrow(this.orders.carryOut(steps));
+  }
+
+  private async orThrow(what: Promise<void>): Promise<void> {
     try {
-      for (const { ref, cmd, v } of steps) {
-        if (!this.source.reachable(ref.dev)) {
-          throw new Error('not there');
-        }
-        await this.source.send(ref, cmd, v);
-      }
-      this.later(ASKED_MS + 50, () => this.refresh());
+      await what;
     } catch {
-      for (const { ref, expect } of steps) {
-        Object.keys(expect).forEach((attr) => this.asked.delete(`${ref.dev}/${ref.ep}/${attr}`));
-      }
-      // HomeKit shows what it asked for; tell it once it has heard the error
-      this.later(100, () => this.refresh());
       throw this.noResponse();
     }
   }
@@ -446,34 +391,11 @@ export class ThingAccessory {
 
   private curtain(service: Service): void {
     const { CurrentPosition, TargetPosition, PositionState } = this.hap.Characteristic;
-    const cover = this.thing.cover!;
-    const current = () => {
-      const closed = this.value(cover, 'CurrentPositionLiftPercentage');
-      return closed === undefined ? undefined : openOf(closed);
-    };
-    const aim = () => {
-      const position = current();
-      if (this.curtainAim && (Date.now() > this.curtainAim.until || this.curtainAim.value === position)) {
-        this.curtainAim = undefined;
-      }
-      return this.curtainAim?.value ?? position;
-    };
-    this.show(service, CurrentPosition, current);
-    this.show(service, TargetPosition, aim).onSet(async (value) => {
-      const open = value as number;
-      const step: Step =
-        open >= 100
-          ? { ref: cover, cmd: 'ShutterOpen', v: [], expect: {} }
-          : open <= 0
-            ? { ref: cover, cmd: 'ShutterClose', v: [], expect: {} }
-            : { ref: cover, cmd: 'ShutterLift', v: [100 - open], expect: {} };
-      await this.carryOut([step]);
-      this.curtainAim = { value: open, until: Date.now() + CURTAIN_MS };
-      this.later(CURTAIN_MS + 50, () => this.refresh());
-      this.refresh();
-    });
+    const aim = new Aim(this.thing.cover!, this.orders, () => this.refresh());
+    this.show(service, CurrentPosition, () => aim.position());
+    this.show(service, TargetPosition, () => aim.target()).onSet((value) => this.orThrow(aim.go(value as number)));
     this.show(service, PositionState, () => {
-      const [position, target] = [current(), aim()];
+      const [position, target] = [aim.position(), aim.target()];
       if (position === undefined || target === undefined) {
         return undefined;
       }
@@ -511,7 +433,7 @@ export class ThingAccessory {
     const as = (service: ServiceType, type: CharacteristicType, convert: (value: number) => CharacteristicValue) => {
       const made = this.service(service, subtype, name);
       const shown = this.show(made, type, () => {
-        const value = this.inTheDark(reading, this.value(reading, reading.attr));
+        const value = this.dusk.read(reading);
         return value === undefined ? undefined : convert(value);
       });
       if (this.thing.battery) {
@@ -560,31 +482,6 @@ export class ThingAccessory {
         as(S.LightSensor, C.CurrentAmbientLightLevel, (v) => clamp(v, 0.0001, 100_000));
         break;
     }
-  }
-
-  /** What a motion or presence sensor says, if it is to count only while it is dark. */
-  private inTheDark({ dev, ep, attr, dark }: Reading, value: number | undefined): number | undefined {
-    if (!dark) {
-      return value;
-    }
-    const key = `${ep}/${attr}`;
-    const before = this.presence.get(key);
-    if (!before || before.value !== value) {
-      // Only for somebody who comes in: at a start it would look as if they had left
-      const arrives = before?.value === 0 && !!value;
-      this.presence.set(key, { value, until: arrives ? Date.now() + LIGHT_FOLLOWS_MS : 0 });
-      if (arrives) {
-        this.later(LIGHT_FOLLOWS_MS + 20, () => this.refresh());
-      }
-    }
-    if (!value) {
-      return value;
-    }
-    const light = this.value({ dev, ep: dark.ep }, dark.attr);
-    if (light === undefined) {
-      return undefined;
-    }
-    return light <= dark.max && Date.now() >= this.presence.get(key)!.until ? value : 0;
   }
 
   private low(dev: string): number | undefined {

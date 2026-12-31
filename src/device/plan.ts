@@ -33,23 +33,48 @@ export interface Step {
 
 const power = (ref: Ref, on: boolean): Step => ({ ref, cmd: 'Power', v: [on ? 1 : 0], expect: { Power: on ? 1 : 0 } });
 
+/** The same wish in Zigbee's own numbers, 0…254, which are Matter's as well. */
+export interface LevelWish {
+  on?: boolean;
+  level?: number;
+  hue?: number;
+  sat?: number;
+  ct?: number;
+  adaptive?: boolean;
+}
+
 export function planLight(thing: Thing, wish: LightWish, now: LightNow): Step[] {
+  const { brightness, hue, sat, ...rest } = wish;
+  const coloured = hue !== undefined || sat !== undefined;
+  return planLevels(
+    thing,
+    {
+      ...rest,
+      ...(brightness !== undefined ? { level: levelOf(brightness) } : {}),
+      ...(coloured ? { hue: hueOf(hue ?? now.hue), sat: levelOf(sat ?? now.sat) } : {}),
+    },
+    now.on,
+  );
+}
+
+/** `lit`: whether it is on now. A colour needs both its hue and its saturation. */
+export function planLevels(thing: Thing, wish: LevelWish, lit: boolean | undefined): Step[] {
   const { power: key, dimmer, white, colour } = thing;
   if (!key) {
     return [];
   }
-  if (wish.on === false || (wish.on === undefined && wish.brightness === 0)) {
+  if (wish.on === false || (wish.on === undefined && wish.level === 0)) {
     return [power(key, false)]; // whatever else was wished for would light it again
   }
-  const willBeOn = wish.on ?? (now.on === true || !!wish.brightness);
+  const willBeOn = wish.on ?? (lit === true || !!wish.level);
   if (wish.adaptive && !willBeOn) {
     return []; // adaptive lighting goes on in the dark, and must not light it
   }
 
   const steps: Step[] = [];
-  const bright = wish.brightness && dimmer ? levelOf(wish.brightness) : undefined;
+  const bright = wish.level && dimmer ? wish.level : undefined;
   const own = !!dimmer && dimmer.dev === key.dev && dimmer.ep === key.ep;
-  if (willBeOn && (wish.on === true || now.on !== true) && !(own && bright !== undefined)) {
+  if (willBeOn && (wish.on === true || lit !== true) && !(own && bright !== undefined)) {
     steps.push(power(key, true));
   }
   if (dimmer && bright !== undefined) {
@@ -60,9 +85,8 @@ export function planLight(thing: Thing, wish: LightWish, now: LightNow): Step[] 
       expect: own ? { Dimmer: bright, Power: 1 } : { Dimmer: bright },
     });
   }
-  if (colour && (wish.hue !== undefined || wish.sat !== undefined)) {
-    const hue = hueOf(wish.hue ?? now.hue);
-    const sat = levelOf(wish.sat ?? now.sat);
+  const { hue, sat } = wish;
+  if (colour && hue !== undefined && sat !== undefined) {
     steps.push({ ref: colour, cmd: 'HueSat', v: [hue, sat], expect: { Hue: hue, Sat: sat, ColorMode: 0 } });
   } else if (white && wish.ct !== undefined) {
     const ct = Math.round(Math.min(white.max, Math.max(white.min, wish.ct)));
