@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The accessories can be in Matter instead of HomeKit, all of them by one
+  switch in the settings (beta). It needs Homebridge 2.5.1 or later. Sensors
+  that measure CO₂ stay in HomeKit.
+
+### Fixed
+
+- A switch or lamp could jump back for a moment after a command, when the
+  device told of something else before it had done what was asked.
+
 ## 0.1.4
 
 ### Fixed

@@ -19,6 +19,7 @@ Apple Home and talks to the bridges directly: no MQTT server, no topics to type.
 
 - Homebridge 1.8 or later, or 2.x, with Node.js 22.12, 24 or 26
 - A NamiBridge32 with firmware 0.12.0 or later that is set up
+- For Matter: Homebridge 2.5.1 or later
 
 With firmware that offers it (`devices_wait` among the `features` of
 `/api/info`), the bridge tells the plugin at once when something happens.
@@ -79,6 +80,8 @@ to be there.
 
 `addNew`: with `false`, only what `accessories` lists gets into Apple Home.
 
+`matter`: with `true`, the accessories are in Matter instead of HomeKit, see below.
+
 `history`: with `true`, temperature and humidity are kept for the
 [Eve app](https://www.evehome.com/eve-app), an entry every ten minutes for four
 weeks. Eve shows them as a graph; Apple's Home app has no history. While a
@@ -102,6 +105,29 @@ sensor can't be reached nothing is written down, so the graph has a gap there.
 
 **Automations and scenes hang on the kind of an accessory.** Changing `show` or
 `split`, or hiding an accessory, removes it from them. Changing names doesn't.
+
+## Matter instead of HomeKit (beta)
+
+The accessories can be in Matter instead of HomeKit, for home apps other than
+Apple Home. It is one switch in the settings of the plugin, for all of them.
+
+1. Turn Matter on for the bridge the plugin runs on, in the settings of
+   Homebridge. If the plugin has a child bridge of its own, its settings page
+   does that.
+2. Turn the switch on, save, and restart Homebridge.
+3. Pair the bridge with your home app. The settings page shows the code.
+
+- **Rooms, scenes and automations are lost**, since to a home app these are new
+  accessories. That is so in both directions.
+- An accessory leaves HomeKit only when Homebridge has it in Matter. If Matter
+  isn't available, all of them stay in HomeKit and the log says why.
+- A sensor that measures **CO₂** stays in HomeKit, with its other readings.
+  Homebridge has nothing for CO₂ in Matter. With `split` its other readings can
+  go.
+- **Water leak, smoke and carbon monoxide sensors, fans, and buttons** aren't on
+  [Apple's list](https://support.apple.com/en-us/102135) of Matter accessories
+  for Apple Home. Other home apps may show them.
+- Adaptive Lighting and the history for the Eve app are HomeKit's only.
 
 ## Good to know
 
@@ -131,8 +157,9 @@ npm test             # one file: npx vitest run test/things.test.ts
 ```
 
 `src/model/` decides what a device becomes. It is shared by the plugin and the
-settings page. `src/bridge/` talks to the bridges, `src/hap/` to HomeKit, and
-`src/platform.ts` connects the two.
+settings page. `src/bridge/` talks to the bridges, `src/device/` works out what
+to ask of a device, `src/hap/` has the accessories for HomeKit and
+`src/matter/` those for Matter, and `src/platform.ts` connects them.
 
 ## Licence
 
