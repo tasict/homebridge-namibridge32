@@ -1,5 +1,7 @@
 # homebridge-namibridge32
 
+[![certified-by-homebridge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/homebridge-namibridge32.json&style=flat&logo=homebridge&logoColor=white&label=)](https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge)
+
 A [Homebridge](https://homebridge.io) plugin for
 [NamiBridge32](https://github.com/ctsite/NamiBridge32), the Zigbee and
 Bluetooth bridge for the ESP32. It brings the devices of your bridges into
